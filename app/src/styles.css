@@ -3284,7 +3284,7 @@ button.link.share-close {
   margin-top: var(--sp-2);
 }
 
-/* Forfeit tracker (League > Odds): league points against safe / danger / forfeit bands. */
+/* Season tracker (League > Odds): league points against prize / mid table / danger / forfeit bands. */
 .tracker-strip .form {
   margin: var(--sp-1) 0;
 }
@@ -3295,8 +3295,17 @@ button.link.share-close {
   display: block;
 }
 
-.tracker-chart .band-safe {
+.tracker-chart .band-prizes {
+  fill: var(--good);
+  fill-opacity: 0.28;
+}
+
+.tracker-chart .band-race {
   fill: var(--good-bg);
+}
+
+.tracker-chart .band-mid {
+  fill: var(--surface);
 }
 
 .tracker-chart .band-danger {
@@ -3307,13 +3316,13 @@ button.link.share-close {
   fill: var(--bad-bg);
 }
 
-.tracker-chart .edge-safe,
+.tracker-chart .edge-prizes,
 .tracker-chart .edge-forfeit {
   fill: none;
   stroke-width: 1.5;
 }
 
-.tracker-chart .edge-safe {
+.tracker-chart .edge-prizes {
   stroke: var(--good);
 }
 
@@ -3332,8 +3341,13 @@ button.link.share-close {
   font-weight: 700;
 }
 
-.tracker-chart .band-label.safe {
+.tracker-chart .band-label.prizes,
+.tracker-chart .band-label.race {
   fill: var(--good-text);
+}
+
+.tracker-chart .band-label.mid {
+  fill: var(--muted);
 }
 
 .tracker-chart .band-label.danger {
@@ -3409,6 +3423,15 @@ button.link.share-close {
 
 .tracker-panel p {
   margin: var(--sp-3) 0 var(--sp-2);
+}
+
+.tracker-panel .tracker-odds {
+  margin-top: 0;
+  font-size: var(--fs-sm);
+}
+
+.tracker-panel p.hint {
+  margin-bottom: 0;
 }
 
 .tracker-facts li {
