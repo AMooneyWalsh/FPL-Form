@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { seasonOdds, squadStrength, type OddsRow } from "../../shared/odds";
+import { lowestEachWeek, nextEventToPlay, seasonOdds, squadStrength, type OddsRow } from "../../shared/odds";
 import { lastFinishedEvent } from "../../shared/results";
 import type { Envelope, Player } from "../../shared/types";
 import { useApi } from "./api";
@@ -70,6 +70,12 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
   const top3 = (get: (o: OddsRow) => number) =>
     [...odds].sort((a, b) => get(b) - get(a)).filter((o) => get(o) > 0).slice(0, 3);
   const lowestWeeks = [...odds].filter((o) => o.worstWeek !== null).sort((a, b) => a.worstWeek! - b.worstWeek!);
+  const selfies = lowestEachWeek(data.league);
+  const latestSelfie = selfies.at(-1);
+  const tally = new Map<number, number>();
+  for (const w of selfies) for (const e of w.entryIds) tally.set(e, (tally.get(e) ?? 0) + 1);
+  const selfieTally = [...tally].sort((a, b) => b[1] - a[1]);
+  const nextGw = nextEventToPlay(data.league);
 
   const Likely = ({ get }: { get: (o: OddsRow) => number }) => (
     <span>
@@ -118,9 +124,28 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
             </li>
           ))}
           <li className="card">
-            <div className="pts-neg strong">Lowest total points</div>
-            <div className="hint">A selfie every day for the time lapse</div>
-            <Likely get={(o) => o.lowestTotal} />
+            <div className="pts-neg strong">Lowest score each gameweek</div>
+            <div className="hint">
+              A selfie every day that week for the time lapse.
+              {latestSelfie && (
+                <>
+                  {" "}
+                  GW{latestSelfie.event}: {latestSelfie.entryIds.map((e) => data.labels.get(e)).join(" and ")} (
+                  {latestSelfie.score}).
+                </>
+              )}
+              {selfieTally.length > 0 && (
+                <>
+                  {" "}
+                  Most so far: {selfieTally.slice(0, 3).map(([e, c]) => `${data.labels.get(e)} ${c}`).join(", ")}.
+                </>
+              )}
+            </div>
+            {nextGw !== null && (
+              <span>
+                GW{nextGw}: <Likely get={(o) => o.selfieNext} />
+              </span>
+            )}
           </li>
           <li className="card">
             <div className="pts-neg strong">Two lowest gameweek scores</div>
@@ -188,7 +213,7 @@ export function ManagerOdds({ id, data }: { id: number; data: LeagueData }) {
         <OddsStat label="Top 3" p={sumPlaces(odds, 1, 3)} />
         <OddsStat label="Bottom 4" p={sumPlaces(odds, 11, 14)} />
         <OddsStat label="Last" p={odds.places[13]} />
-        <OddsStat label="Selfies" p={odds.lowestTotal} />
+        <OddsStat label="Selfie next GW" p={odds.selfieNext} />
         <OddsStat label="Cooking" p={odds.lowestWeek} />
       </div>
       <p className="hint">

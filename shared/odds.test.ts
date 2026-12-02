@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import leagueJson from "../fixtures/league-634-details.json";
-import { asOf, seasonOdds, squadStrength, steadyPointsPerGame } from "./odds";
+import { asOf, lowestEachWeek, seasonOdds, squadStrength, steadyPointsPerGame } from "./odds";
 import type { LeagueDetails, Player } from "./types";
 
 const league = leagueJson as unknown as LeagueDetails;
@@ -16,8 +16,9 @@ describe("seasonOdds (real data)", () => {
     for (let p = 0; p < 14; p++) expect(sum(odds.map((o) => o.places[p]))).toBeCloseTo(1, 6);
   });
 
-  it("names one lowest total and two lowest weeks per run", () => {
-    expect(sum(odds.map((o) => o.lowestTotal))).toBeCloseTo(1, 6);
+  it("names at least one selfie for next week and two lowest weeks per run", () => {
+    expect(sum(odds.map((o) => o.selfieNext))).toBeGreaterThanOrEqual(1);
+    expect(sum(odds.map((o) => o.selfieNext))).toBeLessThan(1.2);
     expect(sum(odds.map((o) => o.lowestWeek))).toBeCloseTo(2, 6);
   });
 
@@ -44,7 +45,8 @@ describe("seasonOdds (made-up league)", () => {
     const done: LeagueDetails = { ...base, matches: [match(1, 1, 2, 60, 20), match(1, 3, 4, 50, 40)] };
     const o = seasonOdds(done, { runs: 100 });
     expect(o.find((r) => r.entryId === 10)!.places[0]).toBe(1);
-    expect(o.find((r) => r.entryId === 20)!.lowestTotal).toBe(1);
+    expect(o.every((r) => r.selfieNext === 0)).toBe(true);
+    expect(lowestEachWeek(done)).toEqual([{ event: 1, score: 20, entryIds: [20] }]);
     // Lowest weeks: 20 (M2) and 40 (M4).
     expect(o.find((r) => r.entryId === 20)!.lowestWeek).toBe(1);
     expect(o.find((r) => r.entryId === 40)!.lowestWeek).toBe(1);

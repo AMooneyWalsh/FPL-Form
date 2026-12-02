@@ -9,8 +9,8 @@ export interface OddsRow {
   entryId: number;
   /** Chance of finishing in each place: [0] is 1st. Adds up to 1. */
   places: number[];
-  /** Chance of the lowest total points scored (the daily selfie). */
-  lowestTotal: number;
+  /** Chance of the lowest score of the next gameweek still to play (that week's daily selfie). Ties count for everyone tied. */
+  selfieNext: number;
   /** Chance of being one of the two managers with the season's lowest single gameweek scores. */
   lowestWeek: number;
   /** The weekly score the model expects from them from here on. */
@@ -105,7 +105,10 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
     .filter(([a, b]) => a !== undefined && b !== undefined);
 
   const placeCount = ids.map(() => new Array(n).fill(0));
-  const lowTotal = new Array(n).fill(0);
+  const selfie = new Array(n).fill(0);
+  // The next gameweek still to play, whose lowest scorer does the daily selfie.
+  const nextEvent = left.length ? Math.min(...left.map(([, , e]) => e)) : null;
+  const week = new Array<number>(n);
   const lowWeek = new Array(n).fill(0);
   const pts = new Array(n);
   const pf = new Array(n);
@@ -122,10 +125,15 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
       low[i] = worst[i];
       tie[i] = rand();
       level[i] = mean[i] + unsure[i] * normal(rand);
+      week[i] = Infinity;
     }
-    for (const [a, b] of left) {
+    for (const [a, b, e] of left) {
       const sa = roll(a);
       const sb = roll(b);
+      if (e === nextEvent) {
+        week[a] = sa;
+        week[b] = sb;
+      }
       pts[a] += sa > sb ? 3 : sa === sb ? 1 : 0;
       pts[b] += sb > sa ? 3 : sa === sb ? 1 : 0;
       pf[a] += sa;
@@ -136,7 +144,10 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
     // Table: league points, then points scored, then a coin toss.
     order.sort((x, y) => pts[y] - pts[x] || pf[y] - pf[x] || tie[y] - tie[x]);
     order.forEach((i, place) => placeCount[i][place]++);
-    lowTotal[pickLowest(pf, tie)]++;
+    if (nextEvent !== null) {
+      const min = Math.min(...week);
+      for (let i = 0; i < n; i++) if (week[i] === min) selfie[i]++;
+    }
     // The two different managers with the season's lowest single gameweeks.
     const byLow = [...order].sort((x, y) => low[x] - low[y] || tie[x] - tie[y]);
     lowWeek[byLow[0]]++;
@@ -146,19 +157,29 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
   return ids.map((entryId, i) => ({
     entryId,
     places: placeCount[i].map((c) => c / runs),
-    lowestTotal: lowTotal[i] / runs,
+    selfieNext: selfie[i] / runs,
     lowestWeek: lowWeek[i] / runs,
     expected: mean[i],
     worstWeek: Number.isFinite(worst[i]) ? worst[i] : null,
   }));
 }
 
-function pickLowest(values: number[], tie: number[]): number {
-  let best = 0;
-  for (let i = 1; i < values.length; i++) {
-    if (values[i] < values[best] || (values[i] === values[best] && tie[i] < tie[best])) best = i;
-  }
-  return best;
+/** Who had the lowest score in each finished gameweek (the daily selfie that week). Ties list everyone tied. */
+export function lowestEachWeek(details: LeagueDetails): { event: number; score: number; entryIds: number[] }[] {
+  const byWeek = new Map<number, { score: number; entryId: number }[]>();
+  for (const s of scores(details)) byWeek.set(s.event, [...(byWeek.get(s.event) ?? []), { score: s.score, entryId: s.entryId }]);
+  return [...byWeek]
+    .sort(([a], [b]) => a - b)
+    .map(([event, rows]) => {
+      const score = Math.min(...rows.map((r) => r.score));
+      return { event, score, entryIds: rows.filter((r) => r.score === score).map((r) => r.entryId) };
+    });
+}
+
+/** The next gameweek still to play, if any. */
+export function nextEventToPlay(details: LeagueDetails): number | null {
+  const left = details.matches.filter((m) => !m.finished).map((m) => m.event);
+  return left.length ? Math.min(...left) : null;
 }
 
 /** A typical squad player's points per game, assumed until a player has shown otherwise. */
