@@ -1,10 +1,14 @@
-// Forfeit tracker: a made-up history of thousands of seasons in a league like
-// ours, so we can say how often managers on X points after gameweek N ended
-// up in the forfeit places. Same idea as a relegation tracker that compares a
-// club with 30 years of past seasons, except we only have one season of our
-// own, so we play the whole season many times instead. See docs/odds.md.
+// Forfeit tracker: a made-up history of thousands of seasons, so we can say
+// how often a manager on X points after gameweek N ended up in the forfeit
+// places. Same idea as a relegation tracker that compares a club with 30 years
+// of past seasons, except we only have one season of our own, so we replay
+// this one many times instead. See docs/odds.md.
+//
+// It uses the same model as the season odds (managerLevels: form plus squad
+// strength, with the same uncertainty), so the bands are drawn for each
+// manager: a weak squad needs more points to be safe than a strong one.
 
-import { mulberry32, normal } from "./odds";
+import { managerLevels, mulberry32, normal } from "./odds";
 import { scores } from "./results";
 import type { LeagueDetails } from "./types";
 
@@ -15,12 +19,12 @@ export interface PointsHistory {
   stop: number;
   /** How many places at the bottom are forfeits (11th to 14th in a 14-team league). */
   forfeitPlaces: number;
-  /** Managers on `pts` league points after gameweek `event`, and how many of them ended in a forfeit place. */
-  at(event: number, pts: number): { seasons: number; forfeits: number };
-  /** Per gameweek (index = event): the lowest points from which a forfeit was rare (under SAFE). null if none. */
-  safeFrom: (number | null)[];
-  /** Per gameweek (index = event): the highest points at which a forfeit was near certain (over DOOMED). null if none. */
-  doomedAt: (number | null)[];
+  /** Made-up seasons where this manager had `pts` league points after gameweek `event`, and how many ended in a forfeit place. */
+  at(entryId: number, event: number, pts: number): { seasons: number; forfeits: number };
+  /** Per gameweek (index = event): the lowest points from which a forfeit was rare for this manager (under SAFE). */
+  safeFrom(entryId: number): (number | null)[];
+  /** Per gameweek (index = event): the highest points at which a forfeit was near certain for this manager (over DOOMED). */
+  doomedAt(entryId: number): (number | null)[];
 }
 
 /** Below this share of forfeits, a points total counts as safe. */
@@ -29,43 +33,26 @@ export const SAFE = 0.1;
 export const DOOMED = 0.9;
 
 export interface HistoryOptions {
+  /** Each manager's squad strength (see squadStrength), keyed by entry_id. */
+  strength?: Map<number, number>;
   runs?: number;
   seed?: number;
   forfeitPlaces?: number;
 }
 
 /**
- * Plays the whole season from gameweek 1, `runs` times, on our real fixture
- * list. Each run gives every manager a random level, spread like the real
- * league's, then rolls every week's score around it.
+ * Replays the whole season from gameweek 1, `runs` times, on our real fixture
+ * list. Each run draws every manager's level around what the odds model
+ * expects of them, then rolls every week's score around it.
  */
 export function pointsHistory(details: LeagueDetails, opts: HistoryOptions = {}): PointsHistory {
-  const runs = opts.runs ?? 4000;
+  const runs = opts.runs ?? 6000;
   const rand = mulberry32(opts.seed ?? 2627);
-  const ids = details.league_entries.map((e) => e.entry_id);
+  const { ids, idx, mean, unsure, sd } = managerLevels(details, opts.strength);
   const n = ids.length;
   const forfeitPlaces = opts.forfeitPlaces ?? 4;
-  const idx = new Map(ids.map((id, i) => [id, i]));
   const toEntry = new Map(details.league_entries.map((e) => [e.id, e.entry_id]));
   const stop = details.league.stop_event || 38;
-
-  // Weekly scores and how much managers really differ, from the real season.
-  const done = scores(details);
-  const all = done.map((s) => s.score);
-  const mean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 45;
-  const sd = all.length > 2 ? Math.sqrt(all.reduce((a, b) => a + (b - mean) ** 2, 0) / (all.length - 1)) : 15;
-  const totals = new Array(n).fill(0);
-  const played = new Array(n).fill(0);
-  for (const s of done) {
-    totals[idx.get(s.entryId)!] += s.score;
-    played[idx.get(s.entryId)!]++;
-  }
-  const avgs = ids.map((_, i) => (played[i] ? totals[i] / played[i] : mean));
-  const avgPlayed = Math.max(1, played.reduce((a, b) => a + b, 0) / n);
-  const varAvgs = avgs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, n - 1);
-  // Spread of averages, minus the part that's just luck of the weekly roll.
-  // Never below 4 points a week: early on the real spread is hard to see.
-  const spread = Math.max(4, Math.sqrt(Math.max(0, varAvgs - sd ** 2 / avgPlayed)));
 
   // Fixtures by gameweek, as manager indexes.
   const weeks: [number, number][][] = Array.from({ length: stop + 1 }, () => []);
@@ -76,15 +63,18 @@ export function pointsHistory(details: LeagueDetails, opts: HistoryOptions = {})
     weeks[m.event].push([a, b]);
   }
 
+  // Counts per manager, per gameweek, per points total.
   const maxPts = 3 * stop;
   const width = maxPts + 1;
-  const seasons = new Int32Array((stop + 1) * width);
-  const forfeits = new Int32Array((stop + 1) * width);
+  const slot = (i: number, e: number, p: number) => (i * (stop + 1) + e) * width + p;
+  const seasons = new Int32Array(n * (stop + 1) * width);
+  const forfeits = new Int32Array(n * (stop + 1) * width);
   const ptsByWeek = new Int16Array((stop + 1) * n);
   const pts = new Array(n);
   const pf = new Array(n);
   const tie = new Array(n);
   const level = new Array(n);
+  const down = new Uint8Array(n);
   const order = ids.map((_, i) => i);
   const roll = (i: number) => Math.max(0, Math.round(level[i] + sd * normal(rand)));
 
@@ -93,7 +83,7 @@ export function pointsHistory(details: LeagueDetails, opts: HistoryOptions = {})
       pts[i] = 0;
       pf[i] = 0;
       tie[i] = rand();
-      level[i] = mean + spread * normal(rand);
+      level[i] = mean[i] + unsure[i] * normal(rand);
     }
     for (let e = 1; e <= stop; e++) {
       for (const [a, b] of weeks[e]) {
@@ -107,45 +97,81 @@ export function pointsHistory(details: LeagueDetails, opts: HistoryOptions = {})
       for (let i = 0; i < n; i++) ptsByWeek[e * n + i] = pts[i];
     }
     order.sort((x, y) => pts[y] - pts[x] || pf[y] - pf[x] || tie[y] - tie[x]);
-    const down = new Set(order.slice(n - forfeitPlaces));
-    for (let e = 1; e <= stop; e++) {
-      for (let i = 0; i < n; i++) {
-        const k = e * width + ptsByWeek[e * n + i];
+    down.fill(0);
+    for (const i of order.slice(n - forfeitPlaces)) down[i] = 1;
+    for (let i = 0; i < n; i++) {
+      for (let e = 1; e <= stop; e++) {
+        const k = slot(i, e, ptsByWeek[e * n + i]);
         seasons[k]++;
-        if (down.has(i)) forfeits[k]++;
+        forfeits[k] += down[i];
       }
     }
   }
 
-  const at = (event: number, p: number) => {
-    if (event < 1 || event > stop || p < 0 || p > maxPts) return { seasons: 0, forfeits: 0 };
-    return { seasons: seasons[event * width + p], forfeits: forfeits[event * width + p] };
+  const at = (entryId: number, event: number, p: number) => {
+    const i = idx.get(entryId);
+    if (i === undefined || event < 1 || event > stop || p < 0 || p > maxPts) return { seasons: 0, forfeits: 0 };
+    return { seasons: seasons[slot(i, event, p)], forfeits: forfeits[slot(i, event, p)] };
   };
 
   // Lines between the bands. Only totals seen often enough to trust count.
-  const enough = Math.max(20, runs * n * 0.0005);
-  const safeFrom: (number | null)[] = [null];
-  const doomedAt: (number | null)[] = [null];
-  for (let e = 1; e <= stop; e++) {
-    let safe: number | null = null;
-    for (let p = maxPts; p >= 0; p--) {
-      const c = at(e, p);
-      if (c.seasons < enough) continue;
-      if (c.forfeits / c.seasons < SAFE) safe = p;
-      else break;
+  const enough = Math.max(20, runs * 0.005);
+  const lines = new Map<number, { safe: (number | null)[]; doomed: (number | null)[] }>();
+  const linesFor = (entryId: number) => {
+    const cached = lines.get(entryId);
+    if (cached) return cached;
+    const safe: (number | null)[] = [null];
+    const doomed: (number | null)[] = [null];
+    for (let e = 1; e <= stop; e++) {
+      let s: number | null = null;
+      for (let p = maxPts; p >= 0; p--) {
+        const c = at(entryId, e, p);
+        if (c.seasons < enough) continue;
+        if (c.forfeits / c.seasons < SAFE) s = p;
+        else break;
+      }
+      let d: number | null = null;
+      for (let p = 0; p <= maxPts; p++) {
+        const c = at(entryId, e, p);
+        if (c.seasons < enough) continue;
+        if (c.forfeits / c.seasons > DOOMED) d = p;
+        else break;
+      }
+      safe.push(s);
+      doomed.push(d);
     }
-    let doomed: number | null = null;
-    for (let p = 0; p <= maxPts; p++) {
-      const c = at(e, p);
-      if (c.seasons < enough) continue;
-      if (c.forfeits / c.seasons > DOOMED) doomed = p;
-      else break;
-    }
-    safeFrom.push(safe);
-    doomedAt.push(doomed);
-  }
+    const out = { safe: smooth(safe), doomed: smooth(doomed) };
+    lines.set(entryId, out);
+    return out;
+  };
 
-  return { runs, stop, forfeitPlaces, at, safeFrom, doomedAt };
+  return {
+    runs,
+    stop,
+    forfeitPlaces,
+    at,
+    safeFrom: (id) => linesFor(id).safe,
+    doomedAt: (id) => linesFor(id).doomed,
+  };
+}
+
+/**
+ * Evens out a band line: averages each week with its neighbours (each manager
+ * only has a few thousand seasons, so single weeks are noisy), then never lets
+ * it drop, since points only ever go up.
+ */
+function smooth(line: (number | null)[]): (number | null)[] {
+  const out: (number | null)[] = line.map((v, e) => {
+    if (v === null) return null;
+    const near = [line[e - 1], v, line[e + 1]].filter((x): x is number => x !== null && x !== undefined);
+    return Math.round(near.reduce((a, b) => a + b, 0) / near.length);
+  });
+  let high = -Infinity;
+  return out.map((v) => {
+    if (v === null) return null;
+    high = Math.max(high, v);
+    return high;
+  });
 }
 
 /** A manager's league points after each finished gameweek, starting [0] = 0 before GW1. */

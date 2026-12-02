@@ -1,40 +1,57 @@
 import { useMemo, useState } from "react";
 import { lastFinishedEvent, scores } from "../../shared/results";
 import { computeStandings } from "../../shared/standings";
-import { pointsByWeek, pointsHistory, type PointsHistory } from "../../shared/tracker";
-import type { OddsRow } from "../../shared/odds";
+import { DOOMED, SAFE, pointsByWeek, pointsHistory, type PointsHistory } from "../../shared/tracker";
+import { asOf, seasonOdds, type OddsRow } from "../../shared/odds";
 import { Explainer, ManagerSelect, SectionHead, Tag } from "./bits";
 import type { LeagueData } from "./data";
 
 type Zone = "safe" | "danger" | "forfeit";
 
-function zoneOf(h: PointsHistory, event: number, pts: number): Zone {
-  const safe = h.safeFrom[event];
-  const doomed = h.doomedAt[event];
-  if (safe !== null && pts >= safe) return "safe";
-  if (doomed !== null && pts <= doomed) return "forfeit";
+/** Same lines as the bands: under 1 in 10 is safe, over 9 in 10 is the forfeit zone. */
+function zoneOf(p: number): Zone {
+  // Decided on the percentage people see, so "10%" is never called safe.
+  const shown = Math.round(p * 100) / 100;
+  if (shown < SAFE) return "safe";
+  if (shown > DOOMED) return "forfeit";
   return "danger";
 }
+
+const bottom4 = (o: OddsRow | undefined) => (o ? o.places.slice(-4).reduce((a, b) => a + b, 0) : null);
 
 const ZONE_WORDS: Record<Zone, string> = { safe: "Safe", danger: "Danger", forfeit: "Forfeit zone" };
 const ZONE_TONE: Record<Zone, "good" | "warn" | "bad"> = { safe: "good", danger: "warn", forfeit: "bad" };
 
-const pctOf = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "–");
+const pctOf = (p: number) => (p < 0.005 ? "<1%" : p > 0.995 ? ">99%" : `${Math.round(p * 100)}%`);
 
 /**
  * League points week by week against bands from thousands of made-up seasons:
  * safe, danger, and the forfeit zone. Pick a manager and step through the weeks.
  */
-export function ForfeitTracker({ data, myTeam, odds }: { data: LeagueData; myTeam: number | null; odds: OddsRow[] }) {
-  const history = useMemo(() => pointsHistory(data.league), [data.league]);
+export function ForfeitTracker({
+  data,
+  myTeam,
+  odds,
+  strength,
+}: {
+  data: LeagueData;
+  myTeam: number | null;
+  odds: OddsRow[];
+  strength: Map<number, number>;
+}) {
+  const history = useMemo(() => pointsHistory(data.league, { strength }), [data.league, strength]);
   const last = lastFinishedEvent(data.league);
   const bottom = useMemo(() => computeStandings(data.league).at(-1)?.entryId ?? null, [data.league]);
   const [picked, setPicked] = useState<number | null>(null);
   const [week, setWeek] = useState<number | null>(null);
   const id = picked ?? myTeam ?? bottom;
+  const gw = Math.max(1, Math.min(week ?? last, last));
+  // The odds as they stood after the chosen week (today's squads, results up to then).
+  const oddsThen = useMemo(
+    () => (gw === last ? odds : seasonOdds(asOf(data.league, gw), { strength, runs: 4000 })),
+    [gw, last, odds, data.league, strength],
+  );
   if (id === null || last < 1) return null;
-
-  const gw = Math.min(week ?? last, last);
   const name = data.labels.get(id) ?? "";
   const mine = id === myTeam;
 
@@ -45,21 +62,22 @@ export function ForfeitTracker({ data, myTeam, odds }: { data: LeagueData; myTea
       </SectionHead>
       <TrackerStrip data={data} id={id} odds={odds} />
       <TrackerChart data={data} history={history} id={id} mine={mine} myTeam={myTeam} gw={gw} last={last} onPick={setWeek} />
-      <TrackerPanel data={data} history={history} id={id} name={name} gw={gw} last={last} onPick={setWeek} />
+      <TrackerPanel data={data} history={history} id={id} name={name} gw={gw} last={last} oddsThen={oddsThen} onPick={setWeek} />
       <Explainer>
         <p>
-          We only have one season of our own, so the bands come from playing a whole season like ours{" "}
-          {history.runs.toLocaleString()} times, on our real fixture list, with managers as far apart in quality as ours
-          are. That gives over {(history.runs * data.entries.size).toLocaleString()} made-up manager-seasons to compare
-          with.
+          We only have one season of our own, so we make up a history: this season replayed from gameweek 1,{" "}
+          {history.runs.toLocaleString()} times, on our real fixture list. Each manager plays at the level the odds expect
+          of them (their scores so far plus how strong their squad looks now), so the bands are drawn for them: a weak
+          squad needs more points to be safe than a strong one.
         </p>
         <p>
-          <strong>Safe</strong> means fewer than 1 in 10 managers on those points ended in the bottom four.{" "}
-          <strong>Forfeit zone</strong> means more than 9 in 10 did. <strong>Danger</strong> is everything in between.
+          <strong>Safe</strong> means fewer than 1 in 10 of {name}'s made-up seasons from that points total ended in the
+          bottom four. <strong>Forfeit zone</strong> means more than 9 in 10 did. <strong>Danger</strong> is everything
+          in between.
         </p>
         <p>
-          This only looks at league points. The Bottom 4 odds above also know who's left to play and how strong each squad
-          looks now, so the two numbers can differ.
+          The percentage under the chart is the same Bottom 4 odds as the rest of this page, worked out as things stood
+          after that gameweek. Looking back uses today's squads, since we don't keep old ones.
         </p>
       </Explainer>
     </section>
@@ -70,7 +88,7 @@ function TrackerStrip({ data, id, odds }: { data: LeagueData; id: number; odds: 
   const mine = scores(data.league).filter((s) => s.entryId === id);
   const pts = mine.reduce((a, s) => a + (s.result === "W" ? 3 : s.result === "D" ? 1 : 0), 0);
   const o = odds.find((r) => r.entryId === id);
-  const b4 = o ? o.places.slice(-4).reduce((a, b) => a + b, 0) : null;
+  const b4 = bottom4(o);
   return (
     <div className="stat-row tracker-strip">
       <div className="stat">
@@ -119,12 +137,14 @@ function TrackerChart({
   onPick: (gw: number) => void;
 }) {
   const stop = history.stop;
+  const safeFrom = history.safeFrom(id);
+  const doomedAt = history.doomedAt(id);
   const lines = useMemo(
     () => new Map([...data.entries.keys()].map((e) => [e, pointsByWeek(data.league, e)])),
     [data.entries, data.league],
   );
   const maxReal = Math.max(...[...lines.values()].map((l) => l.at(-1) ?? 0));
-  const top = Math.ceil((Math.max(history.safeFrom[stop] ?? 0, maxReal) + 6) / 10) * 10;
+  const top = Math.ceil((Math.max(safeFrom[stop] ?? 0, maxReal) + 6) / 10) * 10;
 
   const W = 360;
   const H = 240;
@@ -135,8 +155,8 @@ function TrackerChart({
   const step = (x(1) - x(0)) / 2;
 
   // Band edges as steps centred on each gameweek.
-  const firstSafe = history.safeFrom.findIndex((v) => v !== null);
-  const firstDoom = history.doomedAt.findIndex((v) => v !== null);
+  const firstSafe = safeFrom.findIndex((v) => v !== null);
+  const firstDoom = doomedAt.findIndex((v) => v !== null);
   const band = (from: number, value: (e: number) => number, edge: number) => {
     if (from < 1) return { area: "", line: "" };
     let line = "";
@@ -148,8 +168,8 @@ function TrackerChart({
     const start = Math.max(pad.l, x(from) - step);
     return { area: `${line} L${(W - pad.r).toFixed(1)},${edge} L${start.toFixed(1)},${edge} Z`, line };
   };
-  const safe = band(firstSafe, (e) => history.safeFrom[e]! - 0.5, pad.t);
-  const doom = band(firstDoom, (e) => history.doomedAt[e]! + 0.5, bottomY);
+  const safe = band(firstSafe, (e) => safeFrom[e]! - 0.5, pad.t);
+  const doom = band(firstDoom, (e) => doomedAt[e]! + 0.5, bottomY);
   const path = (l: number[]) => l.map((p, e) => `${e === 0 ? "M" : "L"}${x(e).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
 
   // Band labels, placed where each band is roomy.
@@ -158,9 +178,9 @@ function TrackerChart({
   const dLab = at(0.55);
   const fLab = at(0.8);
   const labelY = {
-    safe: ((history.safeFrom[sLab] ?? 0) + top) / 2,
-    danger: ((history.safeFrom[dLab] ?? top) + (history.doomedAt[dLab] ?? 0)) / 2,
-    forfeit: (history.doomedAt[fLab] ?? 0) / 2,
+    safe: ((safeFrom[sLab] ?? 0) + top) / 2,
+    danger: ((safeFrom[dLab] ?? top) + (doomedAt[dLab] ?? 0)) / 2,
+    forfeit: (doomedAt[fLab] ?? 0) / 2,
   };
 
   const sel = lines.get(id) ?? [0];
@@ -185,7 +205,7 @@ function TrackerChart({
             {e === 1 ? "GW1" : e}
           </text>
         ))}
-        {history.safeFrom[sLab] !== null && (
+        {safeFrom[sLab] !== null && (
           <text x={x(sLab)} y={y(labelY.safe)} className="band-label safe" textAnchor="middle">
             Safe
           </text>
@@ -193,7 +213,7 @@ function TrackerChart({
         <text x={x(dLab)} y={y(labelY.danger) + 4} className="band-label danger" textAnchor="middle">
           Danger
         </text>
-        {history.doomedAt[fLab] !== null && (
+        {doomedAt[fLab] !== null && (
           <text x={x(fLab)} y={y(labelY.forfeit) + 4} className="band-label forfeit" textAnchor="middle">
             Forfeit zone
           </text>
@@ -237,6 +257,7 @@ function TrackerPanel({
   name,
   gw,
   last,
+  oddsThen,
   onPick,
 }: {
   data: LeagueData;
@@ -245,14 +266,15 @@ function TrackerPanel({
   name: string;
   gw: number;
   last: number;
+  oddsThen: OddsRow[];
   onPick: (gw: number) => void;
 }) {
   const pts = pointsByWeek(data.league, id)[gw] ?? 0;
   const match = scores(data.league, gw, gw).find((s) => s.entryId === id);
-  const zone = zoneOf(history, gw, pts);
-  const here = history.at(gw, pts);
-  const safe = history.safeFrom[gw];
-  const doomed = history.doomedAt[gw];
+  const p = bottom4(oddsThen.find((o) => o.entryId === id));
+  const zone = p === null ? null : zoneOf(p);
+  const safe = history.safeFrom(id)[gw];
+  const doomed = history.doomedAt(id)[gw];
   const opp = match ? data.labels.get(match.opponent) : null;
   const verb = match ? (match.result === "W" ? "Beat" : match.result === "L" ? "Lost to" : "Drew with") : null;
 
@@ -275,17 +297,32 @@ function TrackerPanel({
         </button>
       </div>
       <p>
-        {name}: <strong>{pts} points</strong> after GW{gw} <Tag tone={ZONE_TONE[zone]}>{ZONE_WORDS[zone]}</Tag>
+        {name}: <strong>{pts} points</strong> after GW{gw}
+        {zone && (
+          <>
+            {" "}
+            <Tag tone={ZONE_TONE[zone]}>{ZONE_WORDS[zone]}</Tag>
+          </>
+        )}
       </p>
       <ul className="plain tracker-facts">
-        {here.seasons > 0 && (
+        {p !== null && (
           <li>
-            Of {here.seasons.toLocaleString()} made-up managers on {pts} points after GW{gw},{" "}
-            <strong>{pctOf(here.forfeits, here.seasons)}</strong> finished in the bottom four.
+            Bottom 4 odds {gw === last ? "now" : `after GW${gw}`}: <strong>{pctOf(p)}</strong>
           </li>
         )}
-        {safe !== null && <li>On {safe} points or more, fewer than 1 in 10 did.</li>}
-        {doomed !== null && <li>On {doomed} or fewer, more than 9 in 10 did.</li>}
+        {safe !== null && (
+          <li>
+            In {name}'s made-up seasons, {safe}+ points after GW{gw} ended in the bottom four fewer than 1 in 10 times.
+          </li>
+        )}
+        {doomed !== null && (
+          <li>
+            {safe === null
+              ? `In ${name}'s made-up seasons, ${doomed} or fewer points after GW${gw} ended in the bottom four more than 9 in 10 times.`
+              : `${doomed} or fewer ended there more than 9 in 10 times.`}
+          </li>
+        )}
         {safe === null && doomed === null && <li>Too early to call: every total still has a real chance either way.</li>}
       </ul>
     </div>

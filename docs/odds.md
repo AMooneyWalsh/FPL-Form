@@ -15,10 +15,10 @@ Plays the rest of the season 10,000 times in the browser and counts finishes.
 
 ## Forfeit tracker (`shared/tracker.ts`, `app/src/ForfeitTracker.tsx`)
 
-Inspired by manurelegation.com, which plots Man United's points against bands drawn from 31 real Premier League seasons. We only have one season, so we make the history up:
+Inspired by manurelegation.com, which plots Man United's points against bands drawn from 31 real Premier League seasons. We only have one season, so we make the history up, using the same model as the odds:
 
-- `pointsHistory` plays the whole season from GW1, 4,000 times, on our real fixture list. Each run gives every manager a random level (spread like the real league's averages, after taking out weekly luck, never under 4 pts) and rolls weekly scores around it with the league's real spread. Table and tie-breaks as above, bottom 4 = forfeit.
-- It records every manager's league points after every gameweek and whether that season ended in the bottom four, so `at(gw, pts)` answers "of managers on 18 after GW12, how many ended bottom four?".
-- Bands per gameweek: **Safe** from the lowest total where under 10% (`SAFE`) went down, counting only totals seen often enough; **Forfeit zone** up to the highest total where over 90% (`DOOMED`) did; **Danger** in between.
-- The page shows the strip (points, per GW, last five, the main model's Bottom 4 odds), the chart with everyone's lines, and a panel you step through by gameweek. Defaults to your team, else whoever's bottom.
-- The tracker's % only knows points. The Bottom 4 odds also know fixtures left and squad strength, so they can differ (Peter on 27 pts after GW12: 1% vs 20%).
+- `managerLevels` (in `odds.ts`) is the one place each manager's expected weekly score (form + squad strength) and uncertainty are worked out. Both `seasonOdds` and `pointsHistory` use it.
+- `pointsHistory` replays this season from GW1, 6,000 times, on our real fixture list, each manager at their own level (drawn fresh each run with the same uncertainty as the odds). It records every manager's league points after every gameweek and whether that run ended bottom four.
+- Bands are **per manager**: Safe from the lowest total where under 10% (`SAFE`) of their runs ended bottom four, Forfeit zone up to the highest where over 90% (`DOOMED`) did, Danger in between. Lines are averaged with neighbouring weeks and never drop (`smooth`). A weak squad needs more points to be safe.
+- The panel's percentage is the normal Bottom 4 odds, worked out as things stood after the chosen week (`asOf` + `seasonOdds`, 4,000 runs, today's squads since old ones aren't kept). The Safe/Danger/Forfeit tag uses the same 10% / 90% lines on that percentage, so tag, panel and the strip always agree.
+- Defaults to your team, else whoever's bottom.

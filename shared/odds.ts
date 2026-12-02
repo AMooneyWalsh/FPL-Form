@@ -33,33 +33,34 @@ const DRIFT = 3;
 /** Squad strength weight: high early in the season, never below 30%. */
 const squadWeight = (played: number) => Math.max(0.3, 8 / (played + 8));
 
-export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): OddsRow[] {
-  const runs = opts.runs ?? 10_000;
-  const rand = mulberry32(opts.seed ?? 2627);
-  const ids = details.league_entries.map((e) => e.entry_id);
-  const toEntry = new Map(details.league_entries.map((e) => [e.id, e.entry_id]));
-  const n = ids.length;
-  const idx = new Map(ids.map((id, i) => [id, i]));
+/** Each manager's expected weekly score and how unsure we are of it, shared by the odds and the forfeit tracker. */
+export interface Levels {
+  ids: number[];
+  idx: Map<number, number>;
+  /** Expected weekly score: form pulled to the league average, blended with squad strength. */
+  mean: number[];
+  /** How far their true level might be from `mean` (few results, plus drift over a season). */
+  unsure: number[];
+  /** League-wide spread of single-week scores. */
+  sd: number;
+  leagueMean: number;
+}
 
-  // Where things stand.
+export function managerLevels(details: LeagueDetails, strength?: Map<number, number>): Levels {
+  const ids = details.league_entries.map((e) => e.entry_id);
+  const idx = new Map(ids.map((id, i) => [id, i]));
   const done = scores(details);
-  const leaguePts = new Array(n).fill(0);
-  const pointsFor = new Array(n).fill(0);
-  const worst = new Array<number>(n).fill(Infinity);
-  const played = new Array(n).fill(0);
+  const pointsFor = new Array(ids.length).fill(0);
+  const played = new Array(ids.length).fill(0);
   for (const s of done) {
     const i = idx.get(s.entryId)!;
-    leaguePts[i] += s.result === "W" ? 3 : s.result === "D" ? 1 : 0;
     pointsFor[i] += s.score;
-    worst[i] = Math.min(worst[i], s.score);
     played[i]++;
   }
-
-  // What each manager is likely to score each week.
   const all = done.map((s) => s.score);
   const leagueMean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 45;
   const sd = all.length > 2 ? Math.sqrt(all.reduce((a, b) => a + (b - leagueMean) ** 2, 0) / (all.length - 1)) : 15;
-  const strengths = ids.map((id) => opts.strength?.get(id));
+  const strengths = ids.map((id) => strength?.get(id));
   const known = strengths.filter((x): x is number => x !== undefined && x > 0);
   const avgStrength = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
   const mean = ids.map((_, i) => {
@@ -69,6 +70,34 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
     const w = squadWeight(played[i]);
     return (1 - w) * form + w * leagueMean * (st / avgStrength);
   });
+  // We only have a few weeks of results, so each run starts from a slightly
+  // different guess at how good everyone really is.
+  const unsure = ids.map((_, i) => Math.sqrt(sd ** 2 / (played[i] + SHRINK_WEEKS) + DRIFT ** 2));
+  return { ids, idx, mean, unsure, sd, leagueMean };
+}
+
+/** The league as it stood after gameweek `event`: later matches count as not played. */
+export function asOf(details: LeagueDetails, event: number): LeagueDetails {
+  return { ...details, matches: details.matches.map((m) => (m.event > event ? { ...m, finished: false, started: false } : m)) };
+}
+
+export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): OddsRow[] {
+  const runs = opts.runs ?? 10_000;
+  const rand = mulberry32(opts.seed ?? 2627);
+  const { ids, idx, mean, unsure, sd } = managerLevels(details, opts.strength);
+  const toEntry = new Map(details.league_entries.map((e) => [e.id, e.entry_id]));
+  const n = ids.length;
+
+  // Where things stand.
+  const leaguePts = new Array(n).fill(0);
+  const pointsFor = new Array(n).fill(0);
+  const worst = new Array<number>(n).fill(Infinity);
+  for (const s of scores(details)) {
+    const i = idx.get(s.entryId)!;
+    leaguePts[i] += s.result === "W" ? 3 : s.result === "D" ? 1 : 0;
+    pointsFor[i] += s.score;
+    worst[i] = Math.min(worst[i], s.score);
+  }
 
   const left = details.matches
     .filter((m) => !m.finished)
@@ -83,9 +112,6 @@ export function seasonOdds(details: LeagueDetails, opts: OddsOptions = {}): Odds
   const low = new Array(n);
   const tie = new Array(n);
   const order = ids.map((_, i) => i);
-  // We only have a few weeks of results, so each run starts from a slightly
-  // different guess at how good everyone really is.
-  const unsure = ids.map((_, i) => Math.sqrt(sd ** 2 / (played[i] + SHRINK_WEEKS) + DRIFT ** 2));
   const level = new Array(n);
   const roll = (i: number) => Math.max(0, Math.round(level[i] + sd * normal(rand)));
 

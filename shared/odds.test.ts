@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import leagueJson from "../fixtures/league-634-details.json";
-import { seasonOdds, squadStrength, steadyPointsPerGame } from "./odds";
+import { asOf, seasonOdds, squadStrength, steadyPointsPerGame } from "./odds";
 import type { LeagueDetails, Player } from "./types";
 
 const league = leagueJson as unknown as LeagueDetails;
@@ -94,5 +94,13 @@ describe("steadyPointsPerGame", () => {
 
   it("treats a player who hasn't played as typical", () => {
     expect(steadyPointsPerGame(p(0, 0, 0))).toBe(2);
+  });
+});
+
+describe("asOf", () => {
+  it("treats later gameweeks as not played", () => {
+    const at3 = asOf(league, 3);
+    expect(at3.matches.filter((m) => m.finished).every((m) => m.event <= 3)).toBe(true);
+    expect(at3.matches.filter((m) => m.finished).length).toBe(21);
   });
 });
