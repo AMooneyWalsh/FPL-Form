@@ -183,7 +183,7 @@ export function squadStrength(squad: Player[]): number {
   return xi.reduce((a, p) => a + value(p), 0);
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -194,7 +194,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function normal(rand: () => number): number {
+export function normal(rand: () => number): number {
   const u = 1 - rand();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
 }

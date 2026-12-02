@@ -5,6 +5,7 @@ import type { Envelope, Player } from "../../shared/types";
 import { useApi } from "./api";
 import { Explainer, Manager, ScrollTable } from "./bits";
 import type { LeagueData } from "./data";
+import { ForfeitTracker } from "./ForfeitTracker";
 
 /** Prizes and forfeits for 2026/27, as agreed in the group chat. `place` is 1-based. */
 const PRIZES: { place: number; title: string; what: string; good: boolean }[] = [
@@ -96,6 +97,8 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
           </p>
         )}
       </section>
+
+      <ForfeitTracker data={data} myTeam={myTeam} odds={odds} />
 
       <section>
         <h2>Prizes and forfeits</h2>

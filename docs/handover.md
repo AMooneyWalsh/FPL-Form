@@ -47,6 +47,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 ### Season odds (League > Odds, `docs/odds.md`)
 
 - Simulates the rest of the season; shows chances for each prize and forfeit (places 1-3 and 11-14, lowest total, two lowest single gameweeks) and who is immune (top of main-game league 2757). The manager page shows their own odds.
+- Forfeit tracker (Dec 2026): league points against Safe / Danger / Forfeit zone bands from 4,000 made-up seasons, with a gameweek stepper. See `docs/odds.md`.
 - Prizes and forfeits are listed in `PRIZES` in `app/src/OddsPage.tsx`. Update them each season.
 - Feature ideas live in `docs/backlog.md`.
 - Draft > Redraft "Best then" column (John's idea): see `docs/draft-analysis.md`.
