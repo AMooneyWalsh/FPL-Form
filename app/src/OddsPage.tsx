@@ -18,8 +18,8 @@ const PRIZES: { place: number; title: string; what: string; good: boolean }[] = 
   { place: 14, title: "14th", what: "Walk the whole DART line, Greystones to Howth", good: false },
 ];
 
-/** Runs the season simulation once per data refresh. */
-export function useOdds(data: LeagueData): OddsRow[] {
+/** Each manager's squad strength from who they own now. */
+export function useStrength(data: LeagueData): Map<number, number> {
   return useMemo(() => {
     const squads = new Map<number, Player[]>();
     for (const [playerId, owner] of data.owners) {
@@ -27,9 +27,14 @@ export function useOdds(data: LeagueData): OddsRow[] {
       if (owner === null || !p) continue;
       squads.set(owner, [...(squads.get(owner) ?? []), p]);
     }
-    const strength = new Map([...squads].map(([id, squad]) => [id, squadStrength(squad)]));
-    return seasonOdds(data.league, { strength });
-  }, [data.league, data.owners, data.players]);
+    return new Map([...squads].map(([id, squad]) => [id, squadStrength(squad)]));
+  }, [data.owners, data.players]);
+}
+
+/** Runs the season simulation once per data refresh. */
+export function useOdds(data: LeagueData): OddsRow[] {
+  const strength = useStrength(data);
+  return useMemo(() => seasonOdds(data.league, { strength }), [data.league, strength]);
 }
 
 /** Top of the group's main-game FPL league, who is immune from a forfeit. */
@@ -56,6 +61,7 @@ const sumPlaces = (o: OddsRow, from: number, to: number) => o.places.slice(from 
 const avgFinish = (o: OddsRow) => o.places.reduce((a, p, i) => a + p * (i + 1), 0);
 
 export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
+  const strength = useStrength(data);
   const odds = useOdds(data);
   const immune = useImmune(data);
   const last = lastFinishedEvent(data.league);
@@ -98,7 +104,7 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
         )}
       </section>
 
-      <ForfeitTracker data={data} myTeam={myTeam} odds={odds} />
+      <ForfeitTracker data={data} myTeam={myTeam} odds={odds} strength={strength} />
 
       <section>
         <h2>Prizes and forfeits</h2>
