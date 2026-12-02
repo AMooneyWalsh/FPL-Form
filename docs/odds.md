@@ -13,12 +13,19 @@ Plays the rest of the season 10,000 times in the browser and counts finishes.
 - An in-progress gameweek is simulated from scratch (live points are ignored).
 - Seeded, so the same data gives the same numbers.
 
-## Forfeit tracker (`shared/tracker.ts`, `app/src/ForfeitTracker.tsx`)
+## Season tracker (`shared/tracker.ts`, `app/src/SeasonTracker.tsx`)
 
 Inspired by manurelegation.com, which plots Man United's points against bands drawn from 31 real Premier League seasons. We only have one season, so we make the history up, using the same model as the odds:
 
 - `managerLevels` (in `odds.ts`) is the one place each manager's expected weekly score (form + squad strength) and uncertainty are worked out. Both `seasonOdds` and `pointsHistory` use it.
-- `pointsHistory` replays this season from GW1, 6,000 times, on our real fixture list, each manager at their own level (drawn fresh each run with the same uncertainty as the odds). It records every manager's league points after every gameweek and whether that run ended bottom four.
-- Bands are **per manager**: Safe from the lowest total where under 10% (`SAFE`) of their runs ended bottom four, Forfeit zone up to the highest where over 90% (`DOOMED`) did, Danger in between. Lines are averaged with neighbouring weeks and never drop (`smooth`). A weak squad needs more points to be safe.
-- The panel's percentage is the normal Bottom 4 odds, worked out as things stood after the chosen week (`asOf` + `seasonOdds`, 4,000 runs, today's squads since old ones aren't kept). The Safe/Danger/Forfeit tag uses the same 10% / 90% lines on that percentage, so tag, panel and the strip always agree.
+- `pointsHistory` replays this season from GW1, 6,000 times, on our real fixture list, each manager at their own level. It records every manager's league points after every gameweek and whether that run ended top three (prize) or bottom four (forfeit).
+- Five bands per manager, from four lines (`BandLines`), with 10% (`UNLIKELY`) and 90% (`LIKELY`) as the cut-offs at both ends:
+  - **Prizes**: from `prizeFrom` up, top three over 90%.
+  - **Prize race**: from `raceFrom`, top three at least 10%.
+  - **Mid table**: under 10% for both.
+  - **Danger**: below `clearFrom`, bottom four at least 10%.
+  - **Forfeit zone**: up to `forfeitUpTo`, bottom four over 90%.
+- Each line is found by walking totals from its end until one fails, so "30+" means every total from 30 up passed. A manager's own seasons are used where there are at least 30 on that total, else every manager's (strong sides rarely sit on low totals). Before the Prizes and Mid table lines can be judged, they start at 3 × gameweek + 1, just above the most points possible (like a relegation chart's safe line from game 1). Then `smooth` fills gaps, averages neighbouring weeks and stops lines dropping.
+- Early season the prize race and danger overlap; the chart splits the overlap halfway (`edgesAt`) and mid table disappears.
+- The panel shows the normal Top 3 and Bottom 4 odds as they stood after the chosen week (`asOf` + `seasonOdds`, today's squads). The tag uses the same 10% / 90% lines on those odds (likelier end wins when both are live), so tag, panel and strip agree.
 - Defaults to your team, else whoever's bottom.
