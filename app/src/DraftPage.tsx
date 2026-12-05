@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { draftGrades, draftOnlyTable, hindsightRedraft, pickReports, squadOrigins, type Origins, type PickReport } from "../../shared/draft";
 import { computeStandings } from "../../shared/standings";
 import { draftDay } from "../../shared/waivers";
@@ -363,6 +363,50 @@ function SquadOrigins({ origins, data, myTeam }: { origins: Origins[]; data: Lea
 
 // ---------------------------------------------------------------- redraft
 
+/** One round of the hindsight redraft as a picture: who each manager took, who they'd take now, and the points in it. */
+function redraftRoundCard(redraft: ReturnType<typeof hindsightRedraft>, round: number, data: LeagueData, myTeam: number | null) {
+  const picks = redraft.filter((r) => r.round === round);
+  const name = (id: number) => data.labels.get(id) ?? "Someone";
+  const player = (id: number) => data.players.get(id)?.name ?? "Someone";
+  const drafted = new Map(data.draft.map((c) => [c.element, c]));
+  // The redraft pick who really went latest (or not at all): the one everyone slept on.
+  const slept = [...picks]
+    .filter((r) => r.hindsight !== r.actual)
+    .sort((a, b) => (drafted.get(b.hindsight)?.index ?? 999) - (drafted.get(a.hindsight)?.index ?? 999))[0];
+  const went = (element: number) => {
+    const c = drafted.get(element);
+    return c ? `went at pick ${c.index}` : "went undrafted";
+  };
+  const sleptLine = slept ? `Slept on: ${player(slept.hindsight)}, ${slept.hindsightPoints} pts, ${went(slept.hindsight)}. ` : "";
+  return sectionCard(data, {
+    title: `Redraft: round ${round}`,
+    subtitle: `Picks ${picks[0].index} to ${picks.at(-1)!.index}, knowing what we know now`,
+    blocks: [
+      {
+        kind: "table",
+        columns: ["Who", "Took", "Redraft", "Gain"],
+        compact: true,
+        rows: picks.map((r) => {
+          const gain = r.hindsightPoints - r.actualPoints;
+          const same = r.hindsight === r.actual;
+          return {
+            mine: r.entryId === myTeam,
+            cells: [
+              name(r.entryId),
+              player(r.actual),
+              same ? { text: "Spot on", tone: "good" as const } : player(r.hindsight),
+              same ? "–" : { text: gain > 0 ? `+${gain}` : String(gain), tone: gain > 0 ? ("good" as const) : undefined },
+            ],
+          };
+        }),
+        note: `${sleptLine}Gain: extra points this season.`,
+      },
+    ],
+    caption: `Draft round ${round} redone with hindsight.${slept ? ` ${player(slept.hindsight)} ${went(slept.hindsight)}.` : ""}`,
+    file: `redraft-round-${round}`,
+  });
+}
+
 function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsightRedraft>; data: LeagueData; myTeam: number | null }) {
   const [rounds, setRounds] = useState(2);
   const [who, setWho] = useShownManager();
@@ -407,8 +451,19 @@ function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsig
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => (
-              <tr key={r.index} className={r.entryId === myTeam ? "mine" : undefined}>
+            {shown.map((r, i) => (
+              <Fragment key={r.index}>
+                {who === null && (i === 0 || shown[i - 1].round !== r.round) && (
+                  <tr className="round-row">
+                    <td colSpan={3}>
+                      <div className="round-head">
+                        <strong>Round {r.round}</strong>
+                        <ShareButton what={`round ${r.round} of the redraft`} card={() => redraftRoundCard(redraft, r.round, data, myTeam)} />
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              <tr className={r.entryId === myTeam ? "mine" : undefined}>
                 <td className="left">
                   <RowNo>{r.index}</RowNo>
                   {who === null && <Manager id={r.entryId} data={data} />}
@@ -436,6 +491,7 @@ function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsig
                   <div className="player-meta went-at">{wentAt(r.hindsight, r.index)}</div>
                 </td>
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

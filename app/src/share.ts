@@ -423,18 +423,24 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
-  const gap = t.size("--sp-4");
-  const size = t.size("--fs-md");
-  const rowH = size * 1.55;
+  const gap = t.size(b.compact ? "--sp-3" : "--sp-4");
+  const size = t.size(b.compact ? "--fs-sm" : "--fs-md");
+  const rowH = size * (b.compact ? 1.8 : 1.55);
   const strong = b.strong ?? b.columns.length - 1;
   const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
   const cell = (c: string | { text: string; tone?: ShareTone } | undefined) => (typeof c === "string" ? { text: c } : (c ?? { text: "" }));
   // measure() sets the font when called, so measure each style just before using it.
   const headW = (text: string) => measure(pen, head)(text);
   const numW = (text: string) => measure(pen, { size, weight: 700, color: "" })(text);
-  const widths = b.columns.map((label, j) =>
-    j === 0 ? 0 : Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => numW(cell(r.cells[j]).text))),
-  );
+  const want = b.columns.map((label, j) => Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => numW(cell(r.cells[j]).text))));
+  // Everything fits: the name column gets the spare room. Otherwise the name
+  // column keeps what it needs (up to a third) and the rest share what's left,
+  // cutting long entries short with "…", but never narrower than their label.
+  const room = inner - gap * (b.columns.length - 1);
+  const others = want.slice(1).reduce((sum, v) => sum + v, 0);
+  const nameKeep = Math.min(want[0], room / 3);
+  const squeeze = others + nameKeep > room ? (room - nameKeep) / others : 1;
+  const widths = want.map((v, j) => (j === 0 ? 0 : Math.max(headW(b.columns[j].toUpperCase()), v * squeeze)));
   const rights: number[] = [];
   let edge = x + pad + inner;
   for (let j = b.columns.length - 1; j >= 1; j--) {

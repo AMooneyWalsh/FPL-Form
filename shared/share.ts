@@ -114,6 +114,8 @@ export interface TableBlock {
   strong?: number;
   /** A quiet line under the table. */
   note?: string;
+  /** Smaller text and gaps, for wide tables of names. */
+  compact?: boolean;
 }
 
 export interface TableRow {
