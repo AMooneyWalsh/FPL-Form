@@ -3521,3 +3521,18 @@ button.link.share-close {
 .went-at {
   white-space: normal;
 }
+
+/* Draft > Redraft: a heading row per round, with its Share button. */
+.data tr.round-row td {
+  background: var(--bg);
+  padding-top: var(--sp-3);
+}
+.round-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  position: sticky;
+  left: 0;
+  max-width: calc(100vw - 2 * var(--sp-4) - 16px);
+}

@@ -34,7 +34,11 @@ const SITE = "draftyinhere.com";
 export function shareImage(card: ShareCard): Promise<Blob> {
   const canvas = drawShareCard(card);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't draw the picture."))), "image/png"),
+    canvas.toBlob(
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error("Couldn't draw the picture.")),
+      "image/png",
+    ),
   );
 }
 
@@ -72,7 +76,8 @@ function pageTheme(): Theme {
   return {
     color: token,
     size: (name) => (parseFloat(token(name)) || 0) * SCALE,
-    family: getComputedStyle(document.body).fontFamily || "system-ui, sans-serif",
+    family:
+      getComputedStyle(document.body).fontFamily || "system-ui, sans-serif",
   };
 }
 
@@ -110,7 +115,14 @@ function measure(pen: Pen, s: TextStyle): (text: string) => number {
 }
 
 /** One line of text, cut short with "…" if it's wider than `max`. `x` is its left, centre or right per `align`. Returns its height. */
-function line(pen: Pen, text: string, x: number, y: number, max: number, s: TextStyle): number {
+function line(
+  pen: Pen,
+  text: string,
+  x: number,
+  y: number,
+  max: number,
+  s: TextStyle,
+): number {
   const h = s.size * (s.leading ?? LINE);
   if (!pen.draw) return h;
   const { ctx } = pen;
@@ -125,12 +137,27 @@ function line(pen: Pen, text: string, x: number, y: number, max: number, s: Text
 }
 
 /** Text that wraps onto up to `maxLines` lines. Returns its height. */
-function para(pen: Pen, text: string, x: number, y: number, max: number, s: TextStyle, maxLines = 2): number {
+function para(
+  pen: Pen,
+  text: string,
+  x: number,
+  y: number,
+  max: number,
+  s: TextStyle,
+  maxLines = 2,
+): number {
   const lines = wrapToWidth(text, max, measure(pen, s), maxLines);
   return lines.reduce((top, l) => top + line(pen, l, x, y + top, max, s), 0);
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
@@ -142,7 +169,14 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** A filled, outlined box, e.g. a card. */
-function box(pen: Pen, x: number, y: number, w: number, h: number, look: { fill?: string; stroke?: string; radius: number }) {
+function box(
+  pen: Pen,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  look: { fill?: string; stroke?: string; radius: number },
+) {
   if (!pen.draw) return;
   const { ctx } = pen;
   const edge = SCALE; // 1px borders on the site
@@ -160,7 +194,11 @@ function box(pen: Pen, x: number, y: number, w: number, h: number, look: { fill?
 
 /** A card on the page: surface, thin border, large corners. */
 function card(pen: Pen, x: number, y: number, w: number, h: number) {
-  box(pen, x, y, w, h, { fill: pen.t.color("--surface"), stroke: pen.t.color("--line"), radius: pen.t.size("--r-lg") });
+  box(pen, x, y, w, h, {
+    fill: pen.t.color("--surface"),
+    stroke: pen.t.color("--line"),
+    radius: pen.t.size("--r-lg"),
+  });
 }
 
 /** The site's colour for each meaning. */
@@ -172,26 +210,58 @@ function toneColor(t: Theme, tone: ShareTone | undefined): string {
 }
 
 /** A tag pill ("Live", "Won"). `x` is its left, centre or right edge per `align`. Returns its size. */
-function pill(pen: Pen, tag: ShareTag, x: number, y: number, align: "left" | "center" | "right", onBrand = false) {
+function pill(
+  pen: Pen,
+  tag: ShareTag,
+  x: number,
+  y: number,
+  align: "left" | "center" | "right",
+  onBrand = false,
+) {
   const { t } = pen;
-  const s: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--on-color"), align: "center" };
+  const s: TextStyle = {
+    size: t.size("--fs-sm"),
+    weight: 700,
+    color: t.color("--on-color"),
+    align: "center",
+  };
   const w = measure(pen, s)(tag.text) + 2 * t.size("--sp-3");
   const h = s.size * 1.6;
   const left = align === "left" ? x : align === "center" ? x - w / 2 : x - w;
   // On the purple band a grey pill would vanish, so "neither" is a see-through white one there.
   const quiet = onBrand && tag.tone === "neutral";
   const color = quiet ? t.color("--brand-text") : toneColor(t, tag.tone);
-  if (quiet) box(pen, left, y, w, h, { fill: t.color("--on-brand-subtle"), stroke: t.color("--on-brand-line"), radius: h / 2 });
-  else if (tag.outline) box(pen, left, y, w, h, { stroke: color, radius: h / 2 });
+  if (quiet)
+    box(pen, left, y, w, h, {
+      fill: t.color("--on-brand-subtle"),
+      stroke: t.color("--on-brand-line"),
+      radius: h / 2,
+    });
+  else if (tag.outline)
+    box(pen, left, y, w, h, { stroke: color, radius: h / 2 });
   else box(pen, left, y, w, h, { fill: color, radius: h / 2 });
-  line(pen, tag.text, left + w / 2, y + (h - s.size * LINE) / 2, w, { ...s, color: tag.outline || quiet ? color : s.color });
+  line(pen, tag.text, left + w / 2, y + (h - s.size * LINE) / 2, w, {
+    ...s,
+    color: tag.outline || quiet ? color : s.color,
+  });
   return { w, h };
 }
 
 /** Small capitals over a card or a group, like h3 on the site. */
-function heading(pen: Pen, text: string, x: number, y: number, w: number): number {
+function heading(
+  pen: Pen,
+  text: string,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
-  return line(pen, text.toUpperCase(), x, y, w, { size: t.size("--fs-sm"), weight: 700, color: t.color("--muted"), tracking: 0.06 });
+  return line(pen, text.toUpperCase(), x, y, w, {
+    size: t.size("--fs-sm"),
+    weight: 700,
+    color: t.color("--muted"),
+    tracking: 0.06,
+  });
 }
 
 // ---------------------------------------------------------------- the card
@@ -215,12 +285,25 @@ function layout(pen: Pen, c: ShareCard, height: number): number {
   }
 
   let y = bandH + t.size("--sp-4");
-  for (const b of c.blocks) y += block(pen, b, gutter, y, inner) + t.size("--sp-3");
+  for (const b of c.blocks)
+    y += block(pen, b, gutter, y, inner) + t.size("--sp-3");
 
   // One quiet line at the bottom: where it came from.
-  const foot: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" };
+  const foot: TextStyle = {
+    size: t.size("--fs-sm"),
+    color: t.color("--muted"),
+    align: "center",
+  };
   const footH = foot.size * LINE + 2 * t.size("--sp-3");
-  if (pen.draw) line(pen, SITE, SHARE_WIDTH / 2, height - footH + t.size("--sp-3"), inner, foot);
+  if (pen.draw)
+    line(
+      pen,
+      SITE,
+      SHARE_WIDTH / 2,
+      height - footH + t.size("--sp-3"),
+      inner,
+      foot,
+    );
   return y - t.size("--sp-3") + footH;
 }
 
@@ -229,18 +312,48 @@ function band(pen: Pen, c: ShareCard, x: number, w: number): number {
   const { t } = pen;
   const onBrand = t.color("--brand-text");
   let y = t.size("--sp-4");
-  const tag = c.tag ? pill({ ...pen, draw: false }, c.tag, 0, 0, "right") : null;
-  const kicker: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: onBrand, alpha: 0.75, tracking: 0.08 };
+  const tag = c.tag
+    ? pill({ ...pen, draw: false }, c.tag, 0, 0, "right")
+    : null;
+  const kicker: TextStyle = {
+    size: t.size("--fs-sm"),
+    weight: 700,
+    color: onBrand,
+    alpha: 0.75,
+    tracking: 0.08,
+  };
   const rowH = Math.max(kicker.size * LINE, tag?.h ?? 0);
-  line(pen, c.kicker.toUpperCase(), x, y + (rowH - kicker.size * LINE) / 2, w - (tag ? tag.w + t.size("--sp-3") : 0), kicker);
+  line(
+    pen,
+    c.kicker.toUpperCase(),
+    x,
+    y + (rowH - kicker.size * LINE) / 2,
+    w - (tag ? tag.w + t.size("--sp-3") : 0),
+    kicker,
+  );
   if (c.tag) pill(pen, c.tag, x + w, y, "right", true);
   y += rowH + t.size("--sp-2");
-  y += line(pen, c.title, x, y, w, { size: t.size("--fs-xxl"), weight: 800, color: onBrand });
-  if (c.subtitle) y += line(pen, c.subtitle, x, y, w, { size: t.size("--fs-md"), color: onBrand, alpha: 0.8 });
+  y += line(pen, c.title, x, y, w, {
+    size: t.size("--fs-xxl"),
+    weight: 800,
+    color: onBrand,
+  });
+  if (c.subtitle)
+    y += line(pen, c.subtitle, x, y, w, {
+      size: t.size("--fs-md"),
+      color: onBrand,
+      alpha: 0.8,
+    });
   return y + t.size("--sp-4");
 }
 
-function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number {
+function block(
+  pen: Pen,
+  b: ShareBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   switch (b.kind) {
     case "versus":
       return versus(pen, b, x, y, w);
@@ -264,19 +377,34 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
 // ---------------------------------------------------------------- blocks
 
 /** Two panels side by side. The rows start at the same height in both, so they line up. */
-function versus(pen: Pen, b: VersusBlock, x: number, y: number, w: number): number {
+function versus(
+  pen: Pen,
+  b: VersusBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const gap = t.size("--sp-3");
   const pad = t.size("--sp-4");
   const panelW = (w - gap) / 2;
   const innerW = panelW - 2 * pad;
   const measureOnly = { ...pen, draw: false };
-  const headH = Math.max(...b.sides.map((s) => sideHead(measureOnly, s, 0, 0, innerW)));
-  const rowsH = Math.max(...b.sides.map((s) => sideRows(measureOnly, s, 0, 0, innerW)));
+  const headH = Math.max(
+    ...b.sides.map((s) => sideHead(measureOnly, s, 0, 0, innerW)),
+  );
+  const rowsH = Math.max(
+    ...b.sides.map((s) => sideRows(measureOnly, s, 0, 0, innerW)),
+  );
   const h = pad + headH + rowsH + pad;
   b.sides.forEach((s, i) => {
     const left = x + i * (panelW + gap);
-    if (s.highlight) box(pen, left, y, panelW, h, { fill: t.color("--good-bg"), stroke: t.color("--good"), radius: t.size("--r-lg") });
+    if (s.highlight)
+      box(pen, left, y, panelW, h, {
+        fill: t.color("--good-bg"),
+        stroke: t.color("--good"),
+        radius: t.size("--r-lg"),
+      });
     else card(pen, left, y, panelW, h);
     sideHead(pen, s, left + pad, y + pad, innerW);
     sideRows(pen, s, left + pad, y + pad + headH, innerW);
@@ -285,26 +413,65 @@ function versus(pen: Pen, b: VersusBlock, x: number, y: number, w: number): numb
 }
 
 /** Name, detail, the big number, badge and note, centred. */
-function sideHead(pen: Pen, s: VersusSide, x: number, y: number, w: number): number {
+function sideHead(
+  pen: Pen,
+  s: VersusSide,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const mid = x + w / 2;
-  let h = line(pen, s.name, mid, y, w, { size: t.size("--fs-xl"), weight: 700, color: t.color("--text"), align: "center" });
-  if (s.detail) h += line(pen, s.detail, mid, y + h, w, { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" });
+  let h = line(pen, s.name, mid, y, w, {
+    size: t.size("--fs-xl"),
+    weight: 700,
+    color: t.color("--text"),
+    align: "center",
+  });
+  if (s.detail)
+    h += line(pen, s.detail, mid, y + h, w, {
+      size: t.size("--fs-sm"),
+      color: t.color("--muted"),
+      align: "center",
+    });
   if (s.big !== undefined) {
     // The one hero number: bigger than anything on the site, it's what the picture is for.
     const color = s.highlight ? t.color("--good-text") : t.color("--text");
     h += t.size("--sp-2");
-    h += line(pen, s.big, mid, y + h, w, { size: t.size("--fs-xxl") * 1.75, weight: 800, color, align: "center", leading: 1.05 });
+    h += line(pen, s.big, mid, y + h, w, {
+      size: t.size("--fs-xxl") * 1.75,
+      weight: 800,
+      color,
+      align: "center",
+      leading: 1.05,
+    });
   }
-  const small: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--muted"), align: "center" };
+  const small: TextStyle = {
+    size: t.size("--fs-sm"),
+    weight: 600,
+    color: t.color("--muted"),
+    align: "center",
+  };
   if (s.bigLabel) h += line(pen, s.bigLabel, mid, y + h, w, small);
-  if (s.badge) h += t.size("--sp-2") + pill(pen, s.badge, mid, y + h + t.size("--sp-2"), "center").h;
-  if (s.note) h += t.size("--sp-2") + line(pen, s.note, mid, y + h + t.size("--sp-2"), w, small);
+  if (s.badge)
+    h +=
+      t.size("--sp-2") +
+      pill(pen, s.badge, mid, y + h + t.size("--sp-2"), "center").h;
+  if (s.note)
+    h +=
+      t.size("--sp-2") +
+      line(pen, s.note, mid, y + h + t.size("--sp-2"), w, small);
   return h + t.size("--sp-3");
 }
 
 /** The side's rows under a dividing line, or its "empty" words. */
-function sideRows(pen: Pen, s: VersusSide, x: number, y: number, w: number): number {
+function sideRows(
+  pen: Pen,
+  s: VersusSide,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   if (pen.draw) {
     pen.ctx.fillStyle = t.color("--line");
@@ -312,7 +479,15 @@ function sideRows(pen: Pen, s: VersusSide, x: number, y: number, w: number): num
   }
   const top = t.size("--sp-2");
   if (s.rows.length === 0) {
-    return top + (s.empty ? line(pen, s.empty, x, y + top, w, { size: t.size("--fs-md"), color: t.color("--muted") }) : 0);
+    return (
+      top +
+      (s.empty
+        ? line(pen, s.empty, x, y + top, w, {
+            size: t.size("--fs-md"),
+            color: t.color("--muted"),
+          })
+        : 0)
+    );
   }
   return s.rows.reduce((h, r) => h + row(pen, r, x, y + h, w), top);
 }
@@ -326,27 +501,55 @@ function row(pen: Pen, r: ShareRow, x: number, y: number, w: number): number {
   const valueStyle: TextStyle = {
     size,
     weight: 700,
-    color: r.tone && r.tone !== "neutral" ? toneColor(t, r.tone) : t.color("--text"),
+    color:
+      r.tone && r.tone !== "neutral" ? toneColor(t, r.tone) : t.color("--text"),
     align: "right",
   };
-  const valueW = r.value ? measure(pen, valueStyle)(r.value) + t.size("--sp-2") : 0;
+  const valueW = r.value
+    ? measure(pen, valueStyle)(r.value) + t.size("--sp-2")
+    : 0;
   if (r.mine) mineBar(pen, x, y, w, h);
-  line(pen, r.label, x, y + pad, w - valueW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
+  line(
+    pen,
+    r.label,
+    x,
+    y + pad,
+    w - valueW,
+    r.mine
+      ? { size, weight: 700, color: t.color("--mine-text") }
+      : { size, color: t.color("--text") },
+  );
   if (r.value) line(pen, r.value, x + w, y + pad, w, valueStyle);
   return h;
 }
 
 /** A big statement on a card, with an explanation under it. */
-function headline(pen: Pen, b: HeadlineBlock, x: number, y: number, w: number): number {
+function headline(
+  pen: Pen,
+  b: HeadlineBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
   const body = (p: Pen) => {
-    const color = b.tone && b.tone !== "neutral" ? toneColor(t, b.tone) : t.color("--text");
-    let h = line(p, b.text, x + w / 2, y + pad, inner, { size: t.size("--fs-xxl"), weight: 800, color, align: "center" });
+    const color =
+      b.tone && b.tone !== "neutral" ? toneColor(t, b.tone) : t.color("--text");
+    let h = line(p, b.text, x + w / 2, y + pad, inner, {
+      size: t.size("--fs-xxl"),
+      weight: 800,
+      color,
+      align: "center",
+    });
     if (b.detail) {
       h += t.size("--sp-1");
-      h += para(p, b.detail, x + w / 2, y + pad + h, inner, { size: t.size("--fs-md"), color: t.color("--muted"), align: "center" });
+      h += para(p, b.detail, x + w / 2, y + pad + h, inner, {
+        size: t.size("--fs-md"),
+        color: t.color("--muted"),
+        align: "center",
+      });
     }
     return h;
   };
@@ -357,30 +560,62 @@ function headline(pen: Pen, b: HeadlineBlock, x: number, y: number, w: number): 
 }
 
 /** Tiles in rows, like a .stat-row. Each row is as tall as its tallest tile. */
-function stats(pen: Pen, b: StatsBlock, x: number, y: number, w: number): number {
+function stats(
+  pen: Pen,
+  b: StatsBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const cols = b.columns ?? Math.min(b.items.length, 4);
   const gap = t.size("--sp-2");
   const tileW = (w - gap * (cols - 1)) / cols;
   const pad = t.size("--sp-2");
   // Four across is the site's .stat-row; fewer tiles have room for bigger numbers.
-  const valueSize = t.size(cols >= 4 ? "--fs-lg" : cols === 3 ? "--fs-xl" : "--fs-xxl");
+  const valueSize = t.size(
+    cols >= 4 ? "--fs-lg" : cols === 3 ? "--fs-xl" : "--fs-xxl",
+  );
   let h = b.title ? heading(pen, b.title, x, y, w) + t.size("--sp-2") : 0;
   for (let i = 0; i < b.items.length; i += cols) {
     const items = b.items.slice(i, i + cols);
-    const tile = (p: Pen, s: (typeof items)[number], left: number, top: number) => {
+    const tile = (
+      p: Pen,
+      s: (typeof items)[number],
+      left: number,
+      top: number,
+    ) => {
       const mid = left + tileW / 2;
       const inner = tileW - 2 * t.size("--sp-1");
-      let th = line(p, s.value, mid, top + pad, inner, { size: valueSize, weight: 700, color: t.color("--text"), align: "center" });
-      th += para(p, s.label, mid, top + pad + th, inner, { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" });
+      let th = line(p, s.value, mid, top + pad, inner, {
+        size: valueSize,
+        weight: 700,
+        color: t.color("--text"),
+        align: "center",
+      });
+      th += para(p, s.label, mid, top + pad + th, inner, {
+        size: t.size("--fs-sm"),
+        color: t.color("--muted"),
+        align: "center",
+      });
       if (s.rank) {
-        const color = s.rank.tone === "neutral" ? t.color("--muted") : toneColor(t, s.rank.tone);
+        const color =
+          s.rank.tone === "neutral"
+            ? t.color("--muted")
+            : toneColor(t, s.rank.tone);
         th += t.size("--sp-1");
-        th += para(p, s.rank.text, mid, top + pad + th, inner, { size: t.size("--fs-xs"), weight: 600, color, align: "center" });
+        th += para(p, s.rank.text, mid, top + pad + th, inner, {
+          size: t.size("--fs-xs"),
+          weight: 600,
+          color,
+          align: "center",
+        });
       }
       return pad + th + pad;
     };
-    const rowH = Math.max(...items.map((s) => tile({ ...pen, draw: false }, s, 0, 0)));
+    const rowH = Math.max(
+      ...items.map((s) => tile({ ...pen, draw: false }, s, 0, 0)),
+    );
     items.forEach((s, j) => {
       const left = x + j * (tileW + gap);
       card(pen, left, y + h, tileW, rowH);
@@ -392,12 +627,20 @@ function stats(pen: Pen, b: StatsBlock, x: number, y: number, w: number): number
 }
 
 /** A card of rows under an optional title. */
-function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number): number {
+function lines(
+  pen: Pen,
+  b: LinesBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
   const body = (p: Pen) => {
-    let h = b.title ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-1") : 0;
+    let h = b.title
+      ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-1")
+      : 0;
     for (const r of b.rows) h += row(p, r, x + pad, y + pad + h, inner);
     return h;
   };
@@ -411,7 +654,10 @@ function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number): number
 function mineBar(pen: Pen, x: number, y: number, w: number, h: number) {
   const { t } = pen;
   const out = t.size("--sp-2");
-  box(pen, x - out, y, w + 2 * out, h, { fill: t.color("--mine"), radius: t.size("--r-md") });
+  box(pen, x - out, y, w + 2 * out, h, {
+    fill: t.color("--mine"),
+    radius: t.size("--r-md"),
+  });
 }
 
 /**
@@ -419,22 +665,47 @@ function mineBar(pen: Pen, x: number, y: number, w: number, h: number) {
  * between them. Number columns are as wide as their widest entry; the name
  * column gets the rest.
  */
-function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number {
+function table(
+  pen: Pen,
+  b: TableBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
-  const gap = t.size("--sp-4");
-  const size = t.size("--fs-md");
-  const rowH = size * 1.55;
+  const gap = t.size(b.compact ? "--sp-3" : "--sp-4");
+  const size = t.size(b.compact ? "--fs-sm" : "--fs-md");
+  const rowH = size * (b.compact ? 1.8 : 1.55);
   const strong = b.strong ?? b.columns.length - 1;
-  const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
-  const cell = (c: string | { text: string; tone?: ShareTone } | undefined) => (typeof c === "string" ? { text: c } : (c ?? { text: "" }));
+  const head: TextStyle = {
+    size: t.size("--fs-xs"),
+    weight: 700,
+    color: t.color("--muted"),
+    tracking: 0.06,
+  };
+  const cell = (c: string | { text: string; tone?: ShareTone } | undefined) =>
+    typeof c === "string" ? { text: c } : (c ?? { text: "" });
   // measure() sets the font when called, so measure each style just before using it.
   const headW = (text: string) => measure(pen, head)(text);
-  const numW = (text: string) => measure(pen, { size, weight: 700, color: "" })(text);
-  const widths = b.columns.map((label, j) =>
-    j === 0 ? 0 : Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => numW(cell(r.cells[j]).text))),
+  const numW = (text: string) =>
+    measure(pen, { size, weight: 700, color: "" })(text);
+  const want = b.columns.map((label, j) =>
+    Math.max(
+      headW(label.toUpperCase()),
+      ...b.rows.map((r) => numW(cell(r.cells[j]).text)),
+    ),
   );
+  // Everything fits: the name column gets the spare room. Otherwise the name
+  // column keeps what it needs (up to a third) and the rest share what's left,
+  // cutting long entries short with "…".
+  const room = inner - gap * (b.columns.length - 1);
+  const others = want.slice(1).reduce((a, v) => a + v, 0);
+  const nameKeep = Math.min(want[0], room / 3);
+  const squeeze = others + nameKeep > room ? (room - nameKeep) / others : 1;
+  // Never narrower than the column label.
+  const widths = want.map((v, j) => (j === 0 ? 0 : Math.max(headW(b.columns[j].toUpperCase()), v * squeeze)));
   const rights: number[] = [];
   let edge = x + pad + inner;
   for (let j = b.columns.length - 1; j >= 1; j--) {
@@ -444,9 +715,15 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
   const nameW = edge + gap - (x + pad) - gap;
 
   const body = (p: Pen) => {
-    let h = b.title ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-2") : 0;
+    let h = b.title
+      ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-2")
+      : 0;
     line(p, b.columns[0].toUpperCase(), x + pad, y + pad + h, nameW, head);
-    for (let j = 1; j < b.columns.length; j++) line(p, b.columns[j].toUpperCase(), rights[j], y + pad + h, widths[j], { ...head, align: "right" });
+    for (let j = 1; j < b.columns.length; j++)
+      line(p, b.columns[j].toUpperCase(), rights[j], y + pad + h, widths[j], {
+        ...head,
+        align: "right",
+      });
     h += head.size * LINE + t.size("--sp-1");
     b.rows.forEach((r, i) => {
       const top = y + pad + h;
@@ -457,17 +734,44 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
       if (r.mine) mineBar(p, x + pad, top, inner, rowH);
       const textTop = top + (rowH - size * LINE) / 2;
       const name = cell(r.cells[0]);
-      line(p, name.text, x + pad, textTop, nameW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
+      line(
+        p,
+        name.text,
+        x + pad,
+        textTop,
+        nameW,
+        r.mine
+          ? { size, weight: 700, color: t.color("--mine-text") }
+          : { size, color: t.color("--text") },
+      );
       for (let j = 1; j < b.columns.length; j++) {
         const c = cell(r.cells[j]);
-        const color = c.tone && c.tone !== "neutral" ? toneColor(t, c.tone) : r.mine ? t.color("--mine-text") : t.color("--text");
-        line(p, c.text, rights[j], textTop, widths[j] + gap, { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
+        const color =
+          c.tone && c.tone !== "neutral"
+            ? toneColor(t, c.tone)
+            : r.mine
+              ? t.color("--mine-text")
+              : t.color("--text");
+        line(p, c.text, rights[j], textTop, widths[j], {
+          size,
+          weight: j === strong || r.mine ? 700 : 400,
+          color,
+          align: "right",
+        });
       }
       h += rowH;
     });
     if (b.note) {
       h += t.size("--sp-2");
-      h += para(p, b.note, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
+      h += para(
+        p,
+        b.note,
+        x + pad,
+        y + pad + h,
+        inner,
+        { size: t.size("--fs-sm"), color: t.color("--muted") },
+        3,
+      );
     }
     return h;
   };
@@ -486,14 +790,42 @@ function form(pen: Pen, b: FormBlock, x: number, y: number, w: number): number {
   const gap = 3 * SCALE;
   const h = chip + 2 * t.size("--sp-3");
   card(pen, x, y, w, h);
-  const labelStyle: TextStyle = { size: t.size("--fs-md"), weight: 600, color: t.color("--text") };
-  line(pen, b.label, x + pad, y + (h - labelStyle.size * LINE) / 2, w / 2, labelStyle);
-  const fills = { W: t.color("--good"), D: t.color("--neutral"), L: t.color("--bad") };
+  const labelStyle: TextStyle = {
+    size: t.size("--fs-md"),
+    weight: 600,
+    color: t.color("--text"),
+  };
+  line(
+    pen,
+    b.label,
+    x + pad,
+    y + (h - labelStyle.size * LINE) / 2,
+    w / 2,
+    labelStyle,
+  );
+  const fills = {
+    W: t.color("--good"),
+    D: t.color("--neutral"),
+    L: t.color("--bad"),
+  };
   b.results.forEach((r, i) => {
-    const left = x + w - pad - (b.results.length - i) * chip - (b.results.length - 1 - i) * gap;
+    const left =
+      x +
+      w -
+      pad -
+      (b.results.length - i) * chip -
+      (b.results.length - 1 - i) * gap;
     const top = y + t.size("--sp-3");
-    box(pen, left, top, chip, chip, { fill: fills[r], radius: t.size("--r-sm") });
-    const s: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--on-color"), align: "center" };
+    box(pen, left, top, chip, chip, {
+      fill: fills[r],
+      radius: t.size("--r-sm"),
+    });
+    const s: TextStyle = {
+      size: t.size("--fs-sm"),
+      weight: 700,
+      color: t.color("--on-color"),
+      align: "center",
+    };
     line(pen, r, left + chip / 2, top + (chip - s.size * LINE) / 2, chip, s);
   });
   return h;
@@ -506,14 +838,26 @@ function pct(p: number): string {
   return `${Math.round(p * 100)}%`;
 }
 
-const BAND_NAMES = ["Prizes", "Prize race", "Mid table", "Danger", "Forfeit zone"];
+const BAND_NAMES = [
+  "Prizes",
+  "Prize race",
+  "Mid table",
+  "Danger",
+  "Forfeit zone",
+];
 
 /**
  * The season tracker chart, drawn like the site's: bands painted top down
  * (each one as "everything below its upper edge"), everyone's lines faint,
  * theirs on top with a marker on the chosen week.
  */
-function tracker(pen: Pen, b: TrackerBlock, x: number, y: number, w: number): number {
+function tracker(
+  pen: Pen,
+  b: TrackerBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t, ctx } = pen;
   const pad = t.size("--sp-3");
   const chartH = (b.height ?? 200) * SCALE;
@@ -552,7 +896,12 @@ function tracker(pen: Pen, b: TrackerBlock, x: number, y: number, w: number): nu
   ctx.fillStyle = t.color("--good");
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   ctx.globalAlpha = 1;
-  const fills = [t.color("--good-bg"), t.color("--surface"), t.color("--warn-bg"), t.color("--bad-bg")];
+  const fills = [
+    t.color("--good-bg"),
+    t.color("--surface"),
+    t.color("--warn-bg"),
+    t.color("--bad-bg"),
+  ];
   [3, 2, 1, 0].forEach((k, i) => {
     steps(k);
     ctx.lineTo(x1, y1);
@@ -572,37 +921,91 @@ function tracker(pen: Pen, b: TrackerBlock, x: number, y: number, w: number): nu
   ctx.setLineDash([]);
 
   // Axes.
-  const axis: TextStyle = { size: 10 * SCALE, color: t.color("--muted"), align: "right" };
-  for (const v of [0, b.top / 2, b.top]) line(pen, String(v), x0 - 4 * SCALE, Y(v) - axis.size * LINE * 0.5, axisL, axis);
-  const marks = [1, Math.round(b.stop / 4), Math.round(b.stop / 2), Math.round((3 * b.stop) / 4), b.stop];
-  for (const e of marks) line(pen, e === 1 ? "GW1" : String(e), X(e), y1 + 3 * SCALE, 40 * SCALE, { ...axis, align: "center" });
+  const axis: TextStyle = {
+    size: 10 * SCALE,
+    color: t.color("--muted"),
+    align: "right",
+  };
+  for (const v of [0, b.top / 2, b.top])
+    line(
+      pen,
+      String(v),
+      x0 - 4 * SCALE,
+      Y(v) - axis.size * LINE * 0.5,
+      axisL,
+      axis,
+    );
+  const marks = [
+    1,
+    Math.round(b.stop / 4),
+    Math.round(b.stop / 2),
+    Math.round((3 * b.stop) / 4),
+    b.stop,
+  ];
+  for (const e of marks)
+    line(pen, e === 1 ? "GW1" : String(e), X(e), y1 + 3 * SCALE, 40 * SCALE, {
+      ...axis,
+      align: "center",
+    });
 
   // Band names, where each band is roomiest over a few weeks.
   const range = (zone: number, i: number): [number, number] => {
     const [a, c, r, p] = b.edges[i].map(clamp);
-    return ([[p, b.top], [r, p], [c, r], [a, c], [0, a]] as [number, number][])[zone];
+    return (
+      [
+        [p, b.top],
+        [r, p],
+        [c, r],
+        [a, c],
+        [0, a],
+      ] as [number, number][]
+    )[zone];
   };
-  const labelColors = [t.color("--good-text"), t.color("--good-text"), t.color("--muted"), t.color("--warn-text"), t.color("--bad-text")];
+  const labelColors = [
+    t.color("--good-text"),
+    t.color("--good-text"),
+    t.color("--muted"),
+    t.color("--warn-text"),
+    t.color("--bad-text"),
+  ];
   const minRoom = (b.top / (y1 - y0)) * 16 * SCALE;
   BAND_NAMES.forEach((name, zone) => {
     let best = { e: 0, room: 0, mid: 0 };
     // Right of the chosen week, so names never sit on anyone's line.
     for (let e = Math.max(4, b.gw + 4); e <= b.stop - 4; e++) {
-      const room = Math.min(...[-3, 0, 3].map((d) => range(zone, e - 1 + d)).map(([lo, hi]) => hi - lo));
+      const room = Math.min(
+        ...[-3, 0, 3]
+          .map((d) => range(zone, e - 1 + d))
+          .map(([lo, hi]) => hi - lo),
+      );
       if (room >= best.room) {
         const [lo, hi] = range(zone, e - 1);
         best = { e, room, mid: (lo + hi) / 2 };
       }
     }
     if (best.room < minRoom) return;
-    const s: TextStyle = { size: 11 * SCALE, weight: 700, color: labelColors[zone], align: "center" };
-    line(pen, name, X(best.e), Y(best.mid) - s.size * LINE * 0.5, 90 * SCALE, s);
+    const s: TextStyle = {
+      size: 11 * SCALE,
+      weight: 700,
+      color: labelColors[zone],
+      align: "center",
+    };
+    line(
+      pen,
+      name,
+      X(best.e),
+      Y(best.mid) - s.size * LINE * 0.5,
+      90 * SCALE,
+      s,
+    );
   });
 
   // Everyone else, the chosen week, then them.
   const path = (pts: number[]) => {
     ctx.beginPath();
-    pts.forEach((p, e) => (e === 0 ? ctx.moveTo(X(e), Y(p)) : ctx.lineTo(X(e), Y(p))));
+    pts.forEach((p, e) =>
+      e === 0 ? ctx.moveTo(X(e), Y(p)) : ctx.lineTo(X(e), Y(p)),
+    );
   };
   ctx.lineWidth = 1.2 * SCALE;
   ctx.strokeStyle = t.color("--muted");
@@ -643,7 +1046,13 @@ function tracker(pen: Pen, b: TrackerBlock, x: number, y: number, w: number): nu
  * A small table: Top 3 / Mid table / Bottom 4 across, one row per bar, each
  * row with its green / grey / red bar underneath. The main row is bigger.
  */
-function outcome(pen: Pen, b: OutcomeBlock, x: number, y: number, w: number): number {
+function outcome(
+  pen: Pen,
+  b: OutcomeBlock,
+  x: number,
+  y: number,
+  w: number,
+): number {
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
@@ -656,23 +1065,41 @@ function outcome(pen: Pen, b: OutcomeBlock, x: number, y: number, w: number): nu
   ];
   const body = (p: Pen) => {
     let h = 0;
-    const head: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--muted"), align: "center" };
-    cols.forEach(([label], i) => line(p, label, x + pad + labelW + colW * (i + 0.5), y + pad, colW, head));
+    const head: TextStyle = {
+      size: t.size("--fs-sm"),
+      weight: 600,
+      color: t.color("--muted"),
+      align: "center",
+    };
+    cols.forEach(([label], i) =>
+      line(p, label, x + pad + labelW + colW * (i + 0.5), y + pad, colW, head),
+    );
     h += head.size * LINE + t.size("--sp-2");
     b.bars.forEach((bar, i) => {
       if (i > 0) h += t.size("--sp-3");
       const mid = Math.max(0, 1 - bar.top - bar.bottom);
       const num = t.size(bar.main ? "--fs-xl" : "--fs-md");
       const rowH = num * LINE;
-      const title: TextStyle = { size: t.size(bar.main ? "--fs-md" : "--fs-sm"), weight: 700, color: t.color(bar.main ? "--text" : "--muted") };
+      const title: TextStyle = {
+        size: t.size(bar.main ? "--fs-md" : "--fs-sm"),
+        weight: 700,
+        color: t.color(bar.main ? "--text" : "--muted"),
+      };
       h += line(p, bar.title, x + pad, y + pad + h, inner, title);
       [bar.top, mid, bar.bottom].forEach((share, c) => {
-        line(p, pct(share), x + pad + labelW + colW * (c + 0.5), y + pad + h, colW, {
-          size: num,
-          weight: 700,
-          color: t.color(cols[c][1]),
-          align: "center",
-        });
+        line(
+          p,
+          pct(share),
+          x + pad + labelW + colW * (c + 0.5),
+          y + pad + h,
+          colW,
+          {
+            size: num,
+            weight: 700,
+            color: t.color(cols[c][1]),
+            align: "center",
+          },
+        );
       });
       h += rowH + t.size("--sp-1");
       const barH = (bar.main ? 14 : 10) * SCALE;
@@ -682,7 +1109,11 @@ function outcome(pen: Pen, b: OutcomeBlock, x: number, y: number, w: number): nu
         roundRect(ctx, x + pad, y + pad + h, inner, barH, barH / 2);
         ctx.clip();
         let left = x + pad;
-        for (const [share, token] of [[bar.top, "--good"], [mid, "--neutral"], [bar.bottom, "--bad"]] as [number, string][]) {
+        for (const [share, token] of [
+          [bar.top, "--good"],
+          [mid, "--neutral"],
+          [bar.bottom, "--bad"],
+        ] as [number, string][]) {
           ctx.fillStyle = t.color(token);
           ctx.fillRect(left, y + pad + h, inner * share, barH);
           left += inner * share;
@@ -693,7 +1124,15 @@ function outcome(pen: Pen, b: OutcomeBlock, x: number, y: number, w: number): nu
     });
     if (b.footnote) {
       h += t.size("--sp-3");
-      h += para(p, b.footnote, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
+      h += para(
+        p,
+        b.footnote,
+        x + pad,
+        y + pad + h,
+        inner,
+        { size: t.size("--fs-sm"), color: t.color("--muted") },
+        3,
+      );
     }
     return h;
   };
