@@ -4,6 +4,8 @@ import { computeStandings } from "../../shared/standings";
 import { draftDay } from "../../shared/waivers";
 import { Explainer, Manager, PlayerName, Pts, RowNo, ScrollTable, SectionHead, ShowFilter, SubNav, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
+import { ShareButton } from "./ShareButton";
+import { linesRows, sectionCard, signed, toneOf } from "./shareCards";
 
 export const DRAFT_VIEWS = [
   { id: "grades", label: "Grades" },
@@ -58,7 +60,31 @@ export function DraftPage({ data, myTeam, view }: { data: LeagueData; myTeam: nu
 function Grades({ grades, data, myTeam }: { grades: ReturnType<typeof draftGrades>; data: LeagueData; myTeam: number | null }) {
   return (
     <section>
-      <h2>Draft grades</h2>
+      <SectionHead title="Draft grades">
+        <ShareButton
+          what="the draft grades"
+          card={() => {
+            const name = (id: number) => data.labels.get(id) ?? "Someone";
+            return sectionCard(data, {
+              title: "Draft grades",
+              subtitle: "How each manager's 15 picks have scored",
+              blocks: [
+                {
+                  kind: "table",
+                  columns: ["Manager", "Vs spot", "Kept", "Pts"],
+                  rows: grades.map((g) => {
+                    const vs = Math.round(g.value / 15);
+                    return { mine: g.entryId === myTeam, cells: [name(g.entryId), { text: signed(vs), tone: toneOf(vs) }, `${g.kept}/15`, String(g.points)] };
+                  }),
+                  note: "Pts: what their 15 picks have scored, whoever has them now. Vs spot: places above or below where they went, on average.",
+                },
+              ],
+              caption: `Draft grades: ${name(grades[0].entryId)}'s picks have scored the most (${grades[0].points}).`,
+              file: "draft-grades",
+            });
+          }}
+        />
+      </SectionHead>
       <p className="hint">How each manager's 15 draft picks have scored, whoever owns them now.</p>
       <Explainer>
         <p>
@@ -115,6 +141,30 @@ function StealsAndBusts({ reports, data, myTeam }: { reports: PickReport[]; data
     <section>
       <SectionHead title="Steals and busts">
         <ShowFilter data={data} value={who} onChange={setWho} myTeam={myTeam} />
+        {pool.length > 0 && (
+          <ShareButton
+            what="the draft steals and busts"
+            card={() => {
+              const name = (id: number) => data.labels.get(id) ?? "Someone";
+              const player = (id: number) => data.players.get(id)?.name ?? "Someone";
+              const rows = (list: PickReport[]) =>
+                linesRows(
+                  list.map((p) => ({ id: p.entryId, label: `${player(p.element)} (pick ${p.index}, ${name(p.entryId)})`, value: `${p.points} pts` })),
+                  myTeam,
+                );
+              return sectionCard(data, {
+                title: who === null ? "Steals and busts" : `${name(who)}'s steals and busts`,
+                subtitle: "Picks doing far better or worse than their spot",
+                blocks: [
+                  { kind: "lines", title: "Steals", rows: rows(steals.slice(0, 4)) },
+                  { kind: "lines", title: "Busts", rows: rows(busts.slice(0, 4)) },
+                ],
+                caption: `Biggest draft steal: ${player(steals[0].element)}, pick ${steals[0].index}. Biggest bust: ${player(busts[0].element)}, pick ${busts[0].index}.`,
+                file: who === null ? "steals-and-busts" : `steals-and-busts-${name(who)}`,
+              });
+            }}
+          />
+        )}
       </SectionHead>
       <p className="hint">Picks doing far better, or far worse, than where they were taken.</p>
       <div className="two-col">
@@ -161,7 +211,41 @@ function DraftOnlyTable({
 }) {
   return (
     <section>
-      <h2>If nobody had made a move</h2>
+      <SectionHead title="If nobody had made a move">
+        <ShareButton
+          what="the draft-only table"
+          card={() => {
+            const name = (id: number) => data.labels.get(id) ?? "Someone";
+            return sectionCard(data, {
+              title: "Original squads",
+              subtitle: "If everyone had kept their 15 draft picks",
+              blocks: [
+                {
+                  kind: "table",
+                  columns: ["Draft-only", "Pts", "Actual", "Moves"],
+                  strong: 1,
+                  rows: rows.map((r) => {
+                    const actual = real.find((x) => x.leagueEntryId === r.leagueEntryId)!.rank;
+                    const better = r.rank - actual;
+                    return {
+                      mine: r.entryId === myTeam,
+                      cells: [
+                        `${r.rank}  ${name(r.entryId)}`,
+                        String(r.total),
+                        ordinal(actual),
+                        { text: better === 0 ? "–" : `${better > 0 ? "▲" : "▼"}${Math.abs(better)}`, tone: toneOf(better) },
+                      ],
+                    };
+                  }),
+                  note: "Moves: places their waivers and trades have gained or lost them.",
+                },
+              ],
+              caption: `If nobody had made a move, ${name(rows[0].entryId)} would be top.`,
+              file: "draft-only-table",
+            });
+          }}
+        />
+      </SectionHead>
       <p className="hint">Where everyone would be if they'd kept their 15 draft picks all season.</p>
       <Explainer>
         <p>

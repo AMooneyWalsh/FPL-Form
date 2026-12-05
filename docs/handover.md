@@ -100,7 +100,7 @@ Owner picked backlog items 1, 2, 3, 5, 6, 7, 8, 10. All built:
 - **Rivalry pages**: League > Head to head (`shared/rivalry.ts`, `app/src/RivalryView.tsx`), pair in the link `#/league/h2h?a=&b=`.
 - **Trade week by week**: `tradeTimeline` in `shared/moves.ts` replays verdicts with the season cut at each GW; last point always equals the card. Plus "Biggest turnarounds" on Trades.
 - **League > Recap** (`shared/recap.ts`, `docs/recap.md`): facts and words for any finished GW, `#/league/recap?gw=`. Wording varies by GW number, never on refresh.
-- **Share cards** (`shared/share.ts` content, `app/src/share.ts` canvas drawing, `ShareButton`, `docs/share-cards.md`): Live matches, trade cards, manager pages, recap. Preview first, then the phone share sheet or Save image. Not yet tried on a real phone.
+- **Share cards** (`shared/share.ts` content, `app/src/share.ts` canvas drawing, `ShareButton`, `docs/share-cards.md`): Live matches and table, trade cards, manager pages, recap, season tracker, and the header of nearly every table or leaderboard section (helpers in `app/src/shareCards.ts`, new `table` block). Pictures follow the viewer's light or dark mode. Preview first, then the phone share sheet or Save image. Not yet tried on a real phone.
 - Links can carry settings after `?`: `hashParams()` / `replaceHashParams()` in `bits.tsx`.
 - Tidy-ups left: `rankOf`/`ordinal` duplicated in `ManagerPage.tsx` and `TradePartnersPage.tsx`; Live has its own gameweek picker (could use `GameweekPicker` from bits).
 

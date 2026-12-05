@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { powerRankings, RECENT, WEIGHTS, type PowerRow } from "../../shared/power";
 import { lastFinishedEvent } from "../../shared/results";
-import { Explainer, Manager, RowNo, ScrollTable } from "./bits";
+import { Explainer, Manager, RowNo, ScrollTable, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { ordinal } from "./format";
+import { ShareButton } from "./ShareButton";
+import { sectionCard, who } from "./shareCards";
 
 /** League > Power (#/league/power): who's actually strong right now, whatever the table says. */
 export function PowerView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
@@ -43,7 +45,35 @@ export function PowerView({ data, myTeam }: { data: LeagueData; myTeam: number |
 
   return (
     <section>
-      <h2>Power rankings</h2>
+      <SectionHead title="Power rankings">
+        <ShareButton
+          what="the power rankings"
+          card={() =>
+            sectionCard(data, {
+              title: "Power rankings",
+              subtitle: `After GW${last}`,
+              blocks: [
+                {
+                  kind: "table",
+                  columns: ["Manager", "Table", `Last ${RECENT}`, "Squad"],
+                  strong: 2,
+                  rows: rows.map((r) => {
+                    const n = moved(r);
+                    const arrow = r.previousRank === null || last < 2 ? "" : n > 0 ? `  ▲${n}` : n < 0 ? `  ▼${-n}` : "";
+                    return {
+                      mine: r.entryId === myTeam,
+                      cells: [`${r.rank}  ${who(data, r.entryId)}${arrow}`, ordinal(r.tableRank), round1(r.recent), round1(r.squad)],
+                    };
+                  }),
+                  note: verdict.length > 0 ? `Fixture luck taken out. The table is ${verdict.join(" and ")}.` : "Fixture luck taken out.",
+                },
+              ],
+              caption: `Power rankings after GW${last}: ${name(rows[0])} on top.`,
+              file: `power-gw${last}`,
+            })
+          }
+        />
+      </SectionHead>
       <p className="hint">After GW{last}. Who's actually strong right now, fixture luck taken out.</p>
       <Explainer>
         <p>
