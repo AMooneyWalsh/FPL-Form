@@ -43,7 +43,7 @@ export function drawShareCard(card: ShareCard): HTMLCanvasElement {
   canvas.width = SHARE_WIDTH;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This browser can't draw pictures.");
-  const t = lightTheme();
+  const t = pageTheme();
   // Measure first, then size the canvas (which clears it) and draw for real.
   const height = Math.max(MIN_HEIGHT, layout({ ctx, t, draw: false }, card, 0));
   canvas.height = height;
@@ -62,24 +62,12 @@ interface Theme {
 }
 
 /**
- * The light theme's tokens, read from the :root rule at the top of styles.css
- * (not the media query that swaps in the dark ones). Pictures always use them,
- * so they look the same whichever theme the phone is in.
+ * The tokens the page is using right now, so a picture matches the mode the
+ * viewer is in: dark on a phone in dark mode, light otherwise.
  */
-function lightTheme(): Theme {
-  const roots: CSSStyleRule[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue; // Another site's stylesheet: can't be read, and has no tokens anyway.
-    }
-    for (const rule of Array.from(rules)) if (rule instanceof CSSStyleRule && rule.selectorText === ":root") roots.push(rule);
-  }
+function pageTheme(): Theme {
   const page = getComputedStyle(document.documentElement);
-  const token = (name: string) =>
-    roots.map((r) => r.style.getPropertyValue(name).trim()).find(Boolean) ?? page.getPropertyValue(name).trim();
+  const token = (name: string) => page.getPropertyValue(name).trim();
   return {
     color: token,
     size: (name) => (parseFloat(token(name)) || 0) * SCALE,
