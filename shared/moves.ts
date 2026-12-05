@@ -503,13 +503,17 @@ export interface Stint {
   how: HowAcquired;
   /** Overall pick number. */
   draftPick?: number;
+  /** The trade that brought him here, when `how` is "trade". */
+  tradeId?: number;
+  /** Gameweek of the waiver claim or free agent signing that brought him here. */
+  signedIn?: number;
   /** How the spell ended, if it has: dropped for someone else, or traded away. */
   ended?: StintEnd;
 }
 
 export type StintEnd =
   | { how: "dropped"; event: number; kind: "waiver" | "free agent"; for: number }
-  | { how: "traded"; event: number; to: number };
+  | { how: "traded"; event: number; to: number; tradeId: number };
 
 /** Every manager who has owned this player, in order, with what he scored for each. */
 export function playerJourney(
@@ -560,8 +564,8 @@ function howReleased(
   for (const t of trades) {
     if (t.state !== "p" || !within(t.event) || (trade && trade.event <= t.event)) continue;
     for (const item of t.tradeitem_set) {
-      if (t.offered_entry === stint.entryId && item.element_out === element) trade = { how: "traded", event: t.event, to: t.received_entry };
-      if (t.received_entry === stint.entryId && item.element_in === element) trade = { how: "traded", event: t.event, to: t.offered_entry };
+      if (t.offered_entry === stint.entryId && item.element_out === element) trade = { how: "traded", event: t.event, to: t.received_entry, tradeId: t.id };
+      if (t.received_entry === stint.entryId && item.element_in === element) trade = { how: "traded", event: t.event, to: t.offered_entry, tradeId: t.id };
     }
   }
   if (drop && (!trade || drop.event <= trade.event)) {
@@ -575,7 +579,7 @@ function howAcquired(
   entryId: number,
   event: number,
   { transactions, trades, draft }: { transactions: Transaction[]; trades: Trade[]; draft: DraftChoice[] },
-): { how: HowAcquired; draftPick?: number } {
+): { how: HowAcquired; draftPick?: number; tradeId?: number; signedIn?: number } {
   const tx = transactions
     .filter((t) => t.result === "a" && t.entry === entryId && t.element_in === element && t.event <= event)
     .sort((a, b) => b.event - a.event)[0];
@@ -591,8 +595,8 @@ function howAcquired(
         ),
     )
     .sort((a, b) => b.event - a.event)[0];
-  if (trade && (!tx || trade.event >= tx.event)) return { how: "trade" };
-  if (tx) return { how: tx.kind === "w" ? "waiver" : "free agent" };
+  if (trade && (!tx || trade.event >= tx.event)) return { how: "trade", tradeId: trade.id };
+  if (tx) return { how: tx.kind === "w" ? "waiver" : "free agent", signedIn: tx.event };
   const pick = draft.find((d) => d.entry === entryId && d.element === element);
   if (pick) return { how: "draft", draftPick: pick.index };
   return { how: "unknown" };

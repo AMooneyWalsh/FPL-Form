@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Player } from "../../shared/types";
 import { isOut, type FixtureRunItem } from "../../shared/waivers";
 import type { LeagueData } from "./data";
@@ -172,14 +172,15 @@ export function useShownManager(): [number | null, (id: number | null) => void] 
       return null;
     }
   });
-  const set = (id: number | null) => {
+  // Stable, so pages can use it in effects.
+  const set = useCallback((id: number | null) => {
     setWho(id);
     try {
       window.sessionStorage.setItem(SHOW_KEY, id === null ? "" : String(id));
     } catch {
       // Private browsing: still works on this page.
     }
-  };
+  }, []);
   return [who, set];
 }
 

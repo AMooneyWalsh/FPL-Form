@@ -3536,3 +3536,23 @@ button.link.share-close {
   left: 0;
   max-width: calc(100vw - 2 * var(--sp-4) - 16px);
 }
+
+/* A card someone was linked to (e.g. a waiver battle from a player's page): a brief purple glow. */
+.flash {
+  animation: flash 2s ease-out;
+}
+@keyframes flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--mine-edge);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--mine-edge);
+  }
+}

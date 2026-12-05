@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { tradeLedger, tradeVerdicts, type TradedPlayer, type TradeSide, type TradeVerdict } from "../../shared/moves";
 import { tradeCard } from "../../shared/share";
-import { Explainer, Manager, nobody, PlayerName, Pts, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
+import { Explainer, hashParams, Manager, nobody, PlayerName, Pts, replaceHashParams, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
 import { sectionCard, signed, toneOf } from "./shareCards";
@@ -23,6 +23,14 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
     openTrade(opening);
     setOpening(null);
   }, [opening]);
+  // A link straight to one trade (#/moves/trades?trade=123), e.g. from a player's page.
+  useEffect(() => {
+    const id = Number(hashParams().get("trade"));
+    if (!id || !verdicts.some((v) => v.id === id)) return;
+    replaceHashParams({});
+    setWho(null);
+    setOpening(id);
+  }, [verdicts, setWho]);
 
   return (
     <>
@@ -157,7 +165,12 @@ const OPEN_TRADE = "open-trade";
 /** Opens a trade card further down the page and scrolls to it. */
 function openTrade(id: number) {
   window.dispatchEvent(new CustomEvent(OPEN_TRADE, { detail: id }));
-  document.getElementById(`trade-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const card = document.getElementById(`trade-${id}`);
+  card?.scrollIntoView({ behavior: "smooth", block: "center" });
+  // Replay the glow even if it was linked to before.
+  card?.classList.remove("flash");
+  void card?.offsetWidth;
+  card?.classList.add("flash");
 }
 
 /**
