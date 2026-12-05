@@ -377,6 +377,11 @@ function redraftRoundCard(redraft: ReturnType<typeof hindsightRedraft>, round: n
     const c = drafted.get(element);
     return c ? `went at pick ${c.index}` : "went undrafted";
   };
+  /** Where he really went: "Pick 98, Mark", or "Undrafted". */
+  const realPick = (element: number) => {
+    const c = drafted.get(element);
+    return c ? `Pick ${c.index}, ${name(c.entry)}` : "Undrafted";
+  };
   const sleptLine = slept ? `Slept on: ${player(slept.hindsight)}, ${slept.hindsightPoints} pts, ${went(slept.hindsight)}. ` : "";
   return sectionCard(data, {
     title: `Redraft: round ${round}`,
@@ -394,7 +399,7 @@ function redraftRoundCard(redraft: ReturnType<typeof hindsightRedraft>, round: n
             cells: [
               name(r.entryId),
               player(r.actual),
-              same ? { text: "Spot on", tone: "good" as const } : player(r.hindsight),
+              same ? { text: "Spot on", tone: "good" as const } : { text: player(r.hindsight), sub: realPick(r.hindsight) },
               same ? "–" : { text: gain > 0 ? `+${gain}` : String(gain), tone: gain > 0 ? ("good" as const) : undefined },
             ],
           };

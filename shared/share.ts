@@ -127,6 +127,8 @@ export interface TableRow {
 export interface TableCell {
   text: string;
   tone?: ShareTone;
+  /** A small grey line under the text, e.g. "Pick 98, Mark". Makes the row taller. */
+  sub?: string;
 }
 
 /** W/D/L chips, e.g. the last five results. */
