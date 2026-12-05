@@ -3,7 +3,7 @@ import { lastFinishedEvent, scores } from "../../shared/results";
 import { computeStandings } from "../../shared/standings";
 import { LIKELY, UNLIKELY, pointsByWeek, pointsHistory, type BandLines, type PointsHistory } from "../../shared/tracker";
 import { asOf, seasonOdds, type OddsRow } from "../../shared/odds";
-import { Explainer, ManagerSelect, SectionHead, Tag } from "./bits";
+import { Explainer, ManagerSelect, SectionHead, StatTile, Tag } from "./bits";
 import type { LeagueData } from "./data";
 
 type Zone = "prizes" | "race" | "mid" | "danger" | "forfeit";
@@ -100,8 +100,10 @@ export function SeasonTracker({
           still happen.
         </p>
         <p>
-          The percentages under the chart are the same Top 3 and Bottom 4 odds as the rest of this page, worked out as
-          things stood after that gameweek. Looking back uses today's squads, since we don't keep old ones.
+          Every made-up season plays our real fixture list, so each manager meets the opponents they really face, at
+          those opponents' levels. The "exactly this many points" figures compare with every made-up season where they
+          had the same total after the same week. The Top 3 and Bottom 4 odds go further: they also know where everyone
+          else stands right now, so the two can differ. Looking back uses today's squads, since we don't keep old ones.
         </p>
       </Explainer>
     </section>
@@ -354,6 +356,10 @@ function TrackerPanel({
   const opp = match ? data.labels.get(match.opponent) : null;
   const verb = match ? (match.result === "W" ? "Beat" : match.result === "L" ? "Lost to" : "Drew with") : null;
   const when = gw === last ? "now" : `after GW${gw}`;
+  // Their exact spot: made-up seasons where they had this many points after this week.
+  const own = history.at(id, gw, pts);
+  const exact = own.seasons >= history.enough ? own : history.atLeague(gw, pts);
+  const exactOwn = exact === own;
   // Highest total first. Skip totals nobody could have yet (3 points a week).
   const most = 3 * gw;
   const facts = [
@@ -406,7 +412,20 @@ function TrackerPanel({
           Top 3 odds {when}: <strong>{pctOf(up)}</strong> · Bottom 4: <strong>{pctOf(down)}</strong>
         </p>
       )}
-      <p className="hint">In {name}'s made-up seasons, after GW{gw}:</p>
+      {exact.seasons > 0 && (
+        <div className="tracker-exact">
+          <p>
+            {exactOwn ? `${name}'s made-up seasons` : `Made-up seasons for all managers (too few of ${name}'s own)`} on exactly{" "}
+            <strong>{pts} points after GW{gw}</strong> ({exact.seasons.toLocaleString()}):
+          </p>
+          <div className="stat-row">
+            <StatTile label="Top 3" value={pctOf(exact.prizes / exact.seasons)} />
+            <StatTile label="Mid table" value={pctOf(1 - (exact.prizes + exact.forfeits) / exact.seasons)} />
+            <StatTile label="Bottom 4" value={pctOf(exact.forfeits / exact.seasons)} />
+          </div>
+        </div>
+      )}
+      <p className="hint">Where the lines sit after GW{gw}:</p>
       <ul className="plain tracker-facts">
         {facts.map((f) => (
           <li key={f.key}>{f.text}</li>

@@ -23,6 +23,10 @@ export interface PointsHistory {
   prizePlaces: number;
   /** Made-up seasons where this manager had `pts` league points after gameweek `event`, and how many ended with a forfeit or a prize. */
   at(entryId: number, event: number, pts: number): { seasons: number; forfeits: number; prizes: number };
+  /** The same, for every manager's made-up seasons together. */
+  atLeague(event: number, pts: number): { seasons: number; forfeits: number; prizes: number };
+  /** Fewest seasons on one total before we trust its share. */
+  enough: number;
   /** The lines between the bands for one manager, per gameweek (index = event). */
   lines(entryId: number): BandLines;
 }
@@ -202,7 +206,7 @@ export function pointsHistory(details: LeagueDetails, opts: HistoryOptions = {})
     return out;
   };
 
-  return { runs, stop, forfeitPlaces, prizePlaces, at, lines };
+  return { runs, stop, forfeitPlaces, prizePlaces, at, atLeague: league, enough, lines };
 }
 
 /**

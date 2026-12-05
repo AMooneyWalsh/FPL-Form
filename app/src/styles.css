@@ -3439,3 +3439,16 @@ button.link.share-close {
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+
+.tracker-exact p {
+  margin-bottom: 0;
+  font-size: var(--fs-sm);
+}
+
+.tracker-exact .stat-row {
+  margin: var(--sp-2) 0;
+}
+
+.tracker-exact .stat-row {
+  grid-template-columns: repeat(3, 1fr);
+}
