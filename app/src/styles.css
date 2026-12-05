@@ -3425,30 +3425,88 @@ button.link.share-close {
   margin: var(--sp-3) 0 var(--sp-2);
 }
 
-.tracker-panel .tracker-odds {
-  margin-top: 0;
-  font-size: var(--fs-sm);
+/* Season tracker panel: two outcome bars (season odds, then "in their spot") and points targets. */
+.tracker-block {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
 }
 
-.tracker-panel p.hint {
-  margin-bottom: 0;
+.tracker-block.main {
+  border-top: 0;
+  padding: var(--sp-3);
+  background: var(--bg);
+  border-radius: var(--r-md);
 }
 
-.tracker-facts li {
-  padding: var(--sp-1) 0;
+.tracker-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.tracker-block p.hint {
+  margin: var(--sp-1) 0 var(--sp-2);
+}
+
+.outcome-bar {
+  display: flex;
+  height: 14px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--line);
+}
+
+.tracker-block.main .outcome-bar {
+  height: 20px;
+}
+
+.outcome-seg {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.outcome-seg.top {
+  background: var(--good);
+}
+
+.outcome-seg.mid {
+  background: var(--neutral);
+}
+
+.outcome-seg.bottom {
+  background: var(--bad);
+}
+
+.outcome-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
   font-size: var(--fs-sm);
   color: var(--muted);
 }
 
-.tracker-exact p {
-  margin-bottom: 0;
+.outcome-num {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tracker-block.main .outcome-num {
+  font-size: var(--fs-lg);
+}
+
+.outcome-item.top .outcome-num {
+  color: var(--good-text);
+}
+
+.outcome-item.bottom .outcome-num {
+  color: var(--bad-text);
+}
+
+.tracker-targets li {
+  padding: var(--sp-1) 0;
   font-size: var(--fs-sm);
-}
-
-.tracker-exact .stat-row {
-  margin: var(--sp-2) 0;
-}
-
-.tracker-exact .stat-row {
-  grid-template-columns: repeat(3, 1fr);
+  color: var(--muted);
 }
