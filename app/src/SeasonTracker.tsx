@@ -5,6 +5,8 @@ import { LIKELY, UNLIKELY, pointsByWeek, pointsHistory, type BandLines, type Poi
 import { asOf, seasonOdds, type OddsRow } from "../../shared/odds";
 import { Explainer, ManagerSelect, SectionHead, Tag } from "./bits";
 import type { LeagueData } from "./data";
+import { ShareButton, shareNames } from "./ShareButton";
+import { slug, type ShareCard, type ShareTag } from "../../shared/share";
 import { ordinal } from "./format";
 
 type Zone = "prizes" | "race" | "mid" | "danger" | "forfeit";
@@ -85,6 +87,12 @@ export function SeasonTracker({
       <TrackerStrip data={data} id={id} />
       <TrackerChart data={data} history={history} id={id} mine={mine} myTeam={myTeam} gw={gw} last={last} onPick={setWeek} />
       <TrackerPanel data={data} history={history} id={id} name={name} gw={gw} last={last} oddsThen={oddsThen} onPick={setWeek} />
+      <div className="tracker-share">
+        <ShareButton
+          what={`${name}'s season tracker`}
+          card={() => seasonShareCard({ data, history, id, gw, last, oddsThen, myTeam })}
+        />
+      </div>
       <Explainer>
         <p>
           We only have one season of our own, so we make up a history: this season replayed from gameweek 1,{" "}
@@ -169,6 +177,93 @@ function OutcomeBar({ top, bottom }: { top: number; bottom: number }) {
   );
 }
 
+/** Top of the chart's y axis: room for the prize line at the end, or the best real total. */
+function chartTop(l: BandLines, stop: number, maxReal: number): number {
+  return Math.ceil((Math.max(l.prizeFrom[stop] ?? 0, maxReal) + 6) / 10) * 10;
+}
+
+const ZONE_SHARE_TAG: Record<Zone, ShareTag> = {
+  prizes: { text: "Prizes", tone: "good" },
+  race: { text: "Prize race", tone: "good", outline: true },
+  mid: { text: "Mid table", tone: "neutral" },
+  danger: { text: "Danger", tone: "bad", outline: true },
+  forfeit: { text: "Forfeit zone", tone: "bad" },
+};
+
+/** The tracker as a picture for the league chat: what the section shows for this manager and week. */
+function seasonShareCard({
+  data,
+  history,
+  id,
+  gw,
+  last,
+  oddsThen,
+  myTeam,
+}: {
+  data: LeagueData;
+  history: PointsHistory;
+  id: number;
+  gw: number;
+  last: number;
+  oddsThen: OddsRow[];
+  myTeam: number | null;
+}): ShareCard {
+  const names = shareNames(data);
+  const name = names.managers.get(id) ?? data.labels.get(id) ?? "";
+  const line = pointsByWeek(data.league, id).slice(0, gw + 1);
+  const pts = line[gw] ?? 0;
+  const rank = computeStandings(data.league, gw).find((r) => r.entryId === id)?.rank;
+  const others = [...data.entries.keys()].filter((e) => e !== id).map((e) => pointsByWeek(data.league, e));
+  const maxReal = Math.max(...others.map((l) => l.at(-1) ?? 0), pointsByWeek(data.league, id).at(-1) ?? 0);
+  const l = history.lines(id);
+  const o = oddsThen.find((r) => r.entryId === id);
+  const up = top3(o) ?? 0;
+  const down = bottom4(o) ?? 0;
+  const zone = zoneOf(up, down);
+  const own = history.at(id, gw, pts);
+  const exact = own.seasons >= history.enough ? own : history.atLeague(gw, pts);
+  const exactOwn = exact === own;
+  const edges = Array.from({ length: history.stop }, (_, i) => edgesAt(l, i + 1));
+
+  const bars: ShareCard["blocks"][number] = {
+    kind: "outcome",
+    bars: [
+      { title: "Season odds", top: up, bottom: down, main: true },
+      ...(exact.seasons > 0
+        ? [{ title: `In ${name}'s spot`, top: exact.prizes / exact.seasons, bottom: exact.forfeits / exact.seasons }]
+        : []),
+    ],
+    footnote:
+      `Season odds: from the real table${gw === last ? "" : ` after GW${gw}`}. ` +
+      (exact.seasons > 0
+        ? `In ${name}'s spot: ${exact.seasons.toLocaleString()} made-up seasons ${exactOwn ? "" : "of any manager "}on exactly ${pts} points after GW${gw}.`
+        : ""),
+  };
+
+  return {
+    kicker: names.league,
+    title: `${name}'s season`,
+    subtitle: `${pts} points after GW${gw}${rank ? ` · ${ordinal(rank)}` : ""}`,
+    tag: ZONE_SHARE_TAG[zone],
+    blocks: [
+      {
+        kind: "tracker",
+        stop: history.stop,
+        height: 135,
+        top: chartTop(l, history.stop, maxReal),
+        edges,
+        line,
+        others: others.map((x) => x.slice(0, gw + 1)),
+        gw,
+        mine: id === myTeam,
+      },
+      bars,
+    ],
+    caption: `${name}: ${pts} points after GW${gw}. Season odds: top 3 ${pctOf(up)}, bottom 4 ${pctOf(down)}.`,
+    file: `season-${slug(name)}-gw${gw}`,
+  };
+}
+
 /**
  * The four lines between the five bands for one week, in league points.
  * Where the prize race and danger overlap (early season), they meet halfway
@@ -227,7 +322,7 @@ function TrackerChart({
     [data.entries, data.league],
   );
   const maxReal = Math.max(...[...lines.values()].map((l) => l.at(-1) ?? 0));
-  const top = Math.ceil((Math.max(bandLines.prizeFrom[stop] ?? 0, maxReal) + 6) / 10) * 10;
+  const top = chartTop(bandLines, stop, maxReal);
 
   const W = 360;
   const H = 260;
