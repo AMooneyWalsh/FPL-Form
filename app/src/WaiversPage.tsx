@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { countdown, nextDeadline } from "../../shared/deadlines";
 import { waiverBattles, waiverRecord, type WaiverBattle } from "../../shared/moves";
 import { lastFinishedEvent } from "../../shared/results";
 import { freeAgentSignings } from "../../shared/waivers";
-import { Explainer, FoldSection, Manager, nobody, PlayerName, RowNo, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
+import { Explainer, FoldSection, hashParams, Manager, nobody, PlayerName, replaceHashParams, RowNo, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { deadlineTime } from "./format";
 import { ShareButton } from "./ShareButton";
@@ -18,6 +18,21 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
   const signings = useMemo(() => freeAgentSignings(data.transactions, data.seasons), [data]);
   const mySignings = who === null ? signings : signings.filter((f) => f.entryId === who);
   const [allSignings, setAllSignings] = useState(false);
+  // A link straight to one battle (#/moves/waivers?battle=5-123, gameweek then player), e.g. from a player's page.
+  const [target] = useState(() => hashParams().get("battle"));
+  const targetGw = target ? Number(target.split("-")[0]) : null;
+  useEffect(() => {
+    if (!target) return;
+    replaceHashParams({});
+    setWho(null);
+    // Wait a beat for the folds to open, then bring it into view.
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`battle-${target}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.classList.add("flash");
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [target, setWho]);
 
   return (
     <>
@@ -144,7 +159,7 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
           </p>
         )}
         {[...byGw.entries()].map(([gw, list], i) => (
-          <FoldSection key={gw} title={`Gameweek ${gw}`} count={`${list.length} ${list.length === 1 ? "battle" : "battles"}`} open={i === 0}>
+          <FoldSection key={gw} title={`Gameweek ${gw}`} count={`${list.length} ${list.length === 1 ? "battle" : "battles"}`} open={i === 0 || gw === targetGw}>
             {list.map((b) => (
               <Battle key={`${b.event}-${b.element}`} b={b} data={data} myTeam={myTeam} />
             ))}
@@ -204,7 +219,7 @@ export function Battle({
   withEvent?: boolean;
 }) {
   return (
-    <article className="card battle">
+    <article className="card battle" id={`battle-${b.event}-${b.element}`}>
       <div className="battle-head">
         <PlayerName id={b.element} data={data} />
         {(b.winner !== null || withEvent) && (
