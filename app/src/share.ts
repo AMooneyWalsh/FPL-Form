@@ -16,6 +16,7 @@ import {
   type ShareTone,
   type StatsBlock,
   type TableBlock,
+  type TableCell,
   type VersusBlock,
   type VersusSide,
 } from "../../shared/share";
@@ -428,11 +429,16 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
   const rowH = size * (b.compact ? 1.8 : 1.55);
   const strong = b.strong ?? b.columns.length - 1;
   const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
-  const cell = (c: string | { text: string; tone?: ShareTone } | undefined) => (typeof c === "string" ? { text: c } : (c ?? { text: "" }));
+  const cell = (c: string | TableCell | undefined): TableCell => (typeof c === "string" ? { text: c } : (c ?? { text: "" }));
+  const subStyle: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" };
+  const subH = subStyle.size * LINE;
   // measure() sets the font when called, so measure each style just before using it.
   const headW = (text: string) => measure(pen, head)(text);
   const numW = (text: string) => measure(pen, { size, weight: 700, color: "" })(text);
-  const want = b.columns.map((label, j) => Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => numW(cell(r.cells[j]).text))));
+  const subW = (text: string) => measure(pen, subStyle)(text);
+  const want = b.columns.map((label, j) =>
+    Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => Math.max(numW(cell(r.cells[j]).text), subW(cell(r.cells[j]).sub ?? "")))),
+  );
   // Everything fits: the name column gets the spare room. Otherwise the name
   // column keeps what it needs (up to a third) and the rest share what's left,
   // cutting long entries short with "…", but never narrower than their label.
@@ -460,16 +466,19 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
         p.ctx.fillStyle = t.color("--line");
         p.ctx.fillRect(x + pad, top, inner, SCALE);
       }
-      if (r.mine) mineBar(p, x + pad, top, inner, rowH);
-      const textTop = top + (rowH - size * LINE) / 2;
+      const hasSub = r.cells.some((c) => typeof c !== "string" && c.sub);
+      const thisH = hasSub ? rowH + subH * 0.8 : rowH;
+      if (r.mine) mineBar(p, x + pad, top, inner, thisH);
+      const textTop = top + (thisH - size * LINE - (hasSub ? subH : 0)) / 2;
       const name = cell(r.cells[0]);
       line(p, name.text, x + pad, textTop, nameW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
       for (let j = 1; j < b.columns.length; j++) {
         const c = cell(r.cells[j]);
         const color = c.tone && c.tone !== "neutral" ? toneColor(t, c.tone) : r.mine ? t.color("--mine-text") : t.color("--text");
-        line(p, c.text, rights[j], textTop, widths[j] + gap, { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
+        line(p, c.text, rights[j], textTop, widths[j], { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
+        if (c.sub) line(p, c.sub, rights[j], textTop + size * LINE, widths[j], subStyle);
       }
-      h += rowH;
+      h += thisH;
     });
     if (b.note) {
       h += t.size("--sp-2");
