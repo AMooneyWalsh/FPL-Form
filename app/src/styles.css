@@ -3510,3 +3510,9 @@ button.link.share-close {
   font-size: var(--fs-sm);
   color: var(--muted);
 }
+
+.tracker-share {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-2);
+}

@@ -7,6 +7,8 @@ import {
   type FormBlock,
   type HeadlineBlock,
   type LinesBlock,
+  type OutcomeBlock,
+  type TrackerBlock,
   type ShareBlock,
   type ShareCard,
   type ShareRow,
@@ -261,6 +263,10 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return lines(pen, b, x, y, w);
     case "form":
       return form(pen, b, x, y, w);
+    case "tracker":
+      return tracker(pen, b, x, y, w);
+    case "outcome":
+      return outcome(pen, b, x, y, w);
   }
 }
 
@@ -428,5 +434,209 @@ function form(pen: Pen, b: FormBlock, x: number, y: number, w: number): number {
     const s: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--on-color"), align: "center" };
     line(pen, r, left + chip / 2, top + (chip - s.size * LINE) / 2, chip, s);
   });
+  return h;
+}
+
+/** A share as the site shows it: "<1%", ">99%", else a whole number. */
+function pct(p: number): string {
+  if (p < 0.005) return "<1%";
+  if (p > 0.995) return ">99%";
+  return `${Math.round(p * 100)}%`;
+}
+
+const BAND_NAMES = ["Prizes", "Prize race", "Mid table", "Danger", "Forfeit zone"];
+
+/**
+ * The season tracker chart, drawn like the site's: bands painted top down
+ * (each one as "everything below its upper edge"), everyone's lines faint,
+ * theirs on top with a marker on the chosen week.
+ */
+function tracker(pen: Pen, b: TrackerBlock, x: number, y: number, w: number): number {
+  const { t, ctx } = pen;
+  const pad = t.size("--sp-3");
+  const chartH = (b.height ?? 200) * SCALE;
+  const h = chartH + 2 * pad;
+  card(pen, x, y, w, h);
+  if (!pen.draw) return h;
+
+  const axisL = 26 * SCALE;
+  const axisB = 18 * SCALE;
+  const x0 = x + pad + axisL;
+  const x1 = x + w - pad;
+  const y0 = y + pad;
+  const y1 = y + pad + chartH - axisB;
+  const X = (e: number) => x0 + (e / b.stop) * (x1 - x0);
+  const clamp = (p: number) => Math.max(0, Math.min(b.top, p));
+  const Y = (p: number) => y0 + (1 - clamp(p) / b.top) * (y1 - y0);
+  const step = (X(1) - X(0)) / 2;
+
+  const steps = (k: number) => {
+    ctx.beginPath();
+    b.edges.forEach((edge, i) => {
+      const e = i + 1;
+      const a = e === 1 ? x0 : X(e) - step;
+      const z = e === b.stop ? x1 : X(e) + step;
+      const yy = Y(edge[k]);
+      if (i === 0) ctx.moveTo(a, yy);
+      else ctx.lineTo(a, yy);
+      ctx.lineTo(z, yy);
+    });
+  };
+
+  // Prizes is the base; each band below covers the rest.
+  ctx.fillStyle = t.color("--surface");
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = t.color("--good");
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.globalAlpha = 1;
+  const fills = [t.color("--good-bg"), t.color("--surface"), t.color("--warn-bg"), t.color("--bad-bg")];
+  [3, 2, 1, 0].forEach((k, i) => {
+    steps(k);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x0, y1);
+    ctx.closePath();
+    ctx.fillStyle = fills[i];
+    ctx.fill();
+  });
+  ctx.lineWidth = 1.5 * SCALE;
+  steps(3);
+  ctx.strokeStyle = t.color("--good");
+  ctx.stroke();
+  steps(0);
+  ctx.strokeStyle = t.color("--bad");
+  ctx.setLineDash([4 * SCALE, 3 * SCALE]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Axes.
+  const axis: TextStyle = { size: 10 * SCALE, color: t.color("--muted"), align: "right" };
+  for (const v of [0, b.top / 2, b.top]) line(pen, String(v), x0 - 4 * SCALE, Y(v) - axis.size * LINE * 0.5, axisL, axis);
+  const marks = [1, Math.round(b.stop / 4), Math.round(b.stop / 2), Math.round((3 * b.stop) / 4), b.stop];
+  for (const e of marks) line(pen, e === 1 ? "GW1" : String(e), X(e), y1 + 3 * SCALE, 40 * SCALE, { ...axis, align: "center" });
+
+  // Band names, where each band is roomiest over a few weeks.
+  const range = (zone: number, i: number): [number, number] => {
+    const [a, c, r, p] = b.edges[i].map(clamp);
+    return ([[p, b.top], [r, p], [c, r], [a, c], [0, a]] as [number, number][])[zone];
+  };
+  const labelColors = [t.color("--good-text"), t.color("--good-text"), t.color("--muted"), t.color("--warn-text"), t.color("--bad-text")];
+  const minRoom = (b.top / (y1 - y0)) * 16 * SCALE;
+  BAND_NAMES.forEach((name, zone) => {
+    let best = { e: 0, room: 0, mid: 0 };
+    // Right of the chosen week, so names never sit on anyone's line.
+    for (let e = Math.max(4, b.gw + 4); e <= b.stop - 4; e++) {
+      const room = Math.min(...[-3, 0, 3].map((d) => range(zone, e - 1 + d)).map(([lo, hi]) => hi - lo));
+      if (room >= best.room) {
+        const [lo, hi] = range(zone, e - 1);
+        best = { e, room, mid: (lo + hi) / 2 };
+      }
+    }
+    if (best.room < minRoom) return;
+    const s: TextStyle = { size: 11 * SCALE, weight: 700, color: labelColors[zone], align: "center" };
+    line(pen, name, X(best.e), Y(best.mid) - s.size * LINE * 0.5, 90 * SCALE, s);
+  });
+
+  // Everyone else, the chosen week, then them.
+  const path = (pts: number[]) => {
+    ctx.beginPath();
+    pts.forEach((p, e) => (e === 0 ? ctx.moveTo(X(e), Y(p)) : ctx.lineTo(X(e), Y(p))));
+  };
+  ctx.lineWidth = 1.2 * SCALE;
+  ctx.strokeStyle = t.color("--muted");
+  ctx.globalAlpha = 0.3;
+  for (const o of b.others) {
+    path(o);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.moveTo(X(b.gw), y0);
+  ctx.lineTo(X(b.gw), y1);
+  ctx.lineWidth = SCALE;
+  ctx.setLineDash([2 * SCALE, 3 * SCALE]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const color = t.color(b.mine ? "--series-1" : "--series-2");
+  path(b.line);
+  ctx.lineWidth = 2.5 * SCALE;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  b.line.forEach((p, e) => {
+    if (e === 0) return;
+    ctx.beginPath();
+    ctx.arc(X(e), Y(p), (e === b.gw ? 5 : 2.5) * SCALE, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (e === b.gw) {
+      ctx.lineWidth = 2 * SCALE;
+      ctx.strokeStyle = t.color("--surface");
+      ctx.stroke();
+    }
+  });
+  return h;
+}
+
+/**
+ * A small table: Top 3 / Mid table / Bottom 4 across, one row per bar, each
+ * row with its green / grey / red bar underneath. The main row is bigger.
+ */
+function outcome(pen: Pen, b: OutcomeBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const labelW = 0;
+  const colW = inner / 3;
+  const cols: [string, string][] = [
+    ["Top 3", "--good-text"],
+    ["Mid table", "--text"],
+    ["Bottom 4", "--bad-text"],
+  ];
+  const body = (p: Pen) => {
+    let h = 0;
+    const head: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--muted"), align: "center" };
+    cols.forEach(([label], i) => line(p, label, x + pad + labelW + colW * (i + 0.5), y + pad, colW, head));
+    h += head.size * LINE + t.size("--sp-2");
+    b.bars.forEach((bar, i) => {
+      if (i > 0) h += t.size("--sp-3");
+      const mid = Math.max(0, 1 - bar.top - bar.bottom);
+      const num = t.size(bar.main ? "--fs-xl" : "--fs-md");
+      const rowH = num * LINE;
+      const title: TextStyle = { size: t.size(bar.main ? "--fs-md" : "--fs-sm"), weight: 700, color: t.color(bar.main ? "--text" : "--muted") };
+      h += line(p, bar.title, x + pad, y + pad + h, inner, title);
+      [bar.top, mid, bar.bottom].forEach((share, c) => {
+        line(p, pct(share), x + pad + labelW + colW * (c + 0.5), y + pad + h, colW, {
+          size: num,
+          weight: 700,
+          color: t.color(cols[c][1]),
+          align: "center",
+        });
+      });
+      h += rowH + t.size("--sp-1");
+      const barH = (bar.main ? 14 : 10) * SCALE;
+      if (p.draw) {
+        const { ctx } = p;
+        ctx.save();
+        roundRect(ctx, x + pad, y + pad + h, inner, barH, barH / 2);
+        ctx.clip();
+        let left = x + pad;
+        for (const [share, token] of [[bar.top, "--good"], [mid, "--neutral"], [bar.bottom, "--bad"]] as [number, string][]) {
+          ctx.fillStyle = t.color(token);
+          ctx.fillRect(left, y + pad + h, inner * share, barH);
+          left += inner * share;
+        }
+        ctx.restore();
+      }
+      h += barH;
+    });
+    if (b.footnote) {
+      h += t.size("--sp-3");
+      h += para(p, b.footnote, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
+    }
+    return h;
+  };
+  const h = pad + body({ ...pen, draw: false }) + pad;
+  card(pen, x, y, w, h);
+  body(pen);
   return h;
 }

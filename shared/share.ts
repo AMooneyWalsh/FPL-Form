@@ -35,7 +35,7 @@ export interface ShareCard {
   file: string;
 }
 
-export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock;
+export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -104,6 +104,50 @@ export interface FormBlock {
   kind: "form";
   label: string;
   results: ("W" | "D" | "L")[];
+}
+
+/**
+ * The season tracker chart: one manager's league points week by week over the
+ * five bands (prizes, prize race, mid table, danger, forfeit zone).
+ */
+export interface TrackerBlock {
+  kind: "tracker";
+  /** Last gameweek of the season (the x axis runs 0 to stop). */
+  stop: number;
+  /** Chart height in site pixels (default 200). */
+  height?: number;
+  /** Top of the y axis, in league points. */
+  top: number;
+  /** Per gameweek 1..stop: the four band edges in points, bottom to top (forfeit|danger, danger|mid, mid|race, race|prizes). */
+  edges: [number, number, number, number][];
+  /** Their points after each gameweek, [0] = 0. */
+  line: number[];
+  /** Everyone else's, drawn faint. */
+  others: number[][];
+  /** The week the card is about (a marker and a bigger dot). */
+  gw: number;
+  /** Draw their line in "you" blue rather than the compare colour. */
+  mine?: boolean;
+}
+
+/** Top 3 / mid table / bottom 4 as green-grey-red bars, each with a title and a line of explanation. */
+export interface OutcomeBlock {
+  kind: "outcome";
+  bars: OutcomeBar[];
+  /** A quiet line under the table, e.g. what each row means. */
+  footnote?: string;
+}
+
+export interface OutcomeBar {
+  title: string;
+  /** Next to the title, quieter: "the ones to go by". */
+  aside?: string;
+  /** One line under the title. */
+  note?: string;
+  top: number;
+  bottom: number;
+  /** The main one: thicker bar, bigger numbers. */
+  main?: boolean;
 }
 
 /** The names a card needs, looked up by id. */

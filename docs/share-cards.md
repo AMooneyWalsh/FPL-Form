@@ -11,11 +11,13 @@ Three layers, so the words can be tested and the drawing reused:
    - The picture is the site drawn as a 360px-wide phone at 3x: 1080 wide, and every size, space and corner token is used ×3. The hero numbers (scores) are `--fs-xxl` × 1.75.
    - Colours are the **light theme** tokens, read from the top `:root` rule in `styles.css` (not the dark media query), so a picture looks the same whatever theme the phone is in. No colours are typed in TypeScript.
    - Font: the site's own stack, read from `body`.
-   - Height grows with the content, never below square. Keep cards under 1350 tall (4:5) so chat apps show them whole. Today: match about 1250, trade 1185 with two players a side (each extra player adds about 70), manager about 1280.
+   - Height grows with the content, never below square. Keep cards under 1350 tall (4:5) so chat apps show them whole. Today: match about 1250, trade 1185 with two players a side (each extra player adds about 70), manager about 1280. The season tracker card is the exception at about 1770 (a chart needs the height); chat apps still show it whole when tapped.
 3. **`app/src/ShareButton.tsx`: the button and preview.** `<ShareButton what="Ben v Joe" card={() => ...} />`. `card` only runs on tap, so the picture is of that moment. The preview sheet is rendered into `document.body` (like the search sheet), draws the picture, then offers:
    - **Share**, only where `navigator.canShare({ files })` is true (phones). It calls `navigator.share({ files: [png], text: caption })` straight from its own tap, which iPhones insist on; that's why there's a preview step instead of sharing from the first tap. Cancelling the share sheet is ignored; any other failure shows a notice suggesting Save image.
    - **Save image**, always: an `<a download>` on a blob URL. The URL is revoked when the sheet closes.
    - A hint that pressing and holding the picture also copies or saves it.
+
+The season tracker card is built in `SeasonTracker.tsx` (`seasonShareCard`, button under the panel): it shows the chosen manager and week, the chart up to that week, and the season odds against "in their spot", exactly as the panel does.
 
 The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it reuses that page's season summary and `rankOf` league ranks, so the picture says exactly what the page says.
 
@@ -28,6 +30,8 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `form` | A label and W/D/L chips. | Manager |
 | `lines` | A card of "label ... value" rows under an optional title. | Style guide example (and the weekly recap, later) |
 | `headline` | One big statement with a line or two under it. | Style guide example |
+| `tracker` | The season tracker chart: five bands (as edges per gameweek), everyone's lines faint, theirs on top, a marker on the chosen week. Band names go right of that week so they never sit on a line. | Season tracker |
+| `outcome` | A small table: Top 3 / Mid table / Bottom 4 across, one row per bar (title, numbers, green/grey/red bar), the `main` row bigger, optional footnote (up to 3 lines). | Season tracker |
 
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
 
