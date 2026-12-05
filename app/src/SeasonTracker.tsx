@@ -3,8 +3,9 @@ import { lastFinishedEvent, scores } from "../../shared/results";
 import { computeStandings } from "../../shared/standings";
 import { LIKELY, UNLIKELY, pointsByWeek, pointsHistory, type BandLines, type PointsHistory } from "../../shared/tracker";
 import { asOf, seasonOdds, type OddsRow } from "../../shared/odds";
-import { Explainer, ManagerSelect, SectionHead, StatTile, Tag } from "./bits";
+import { Explainer, ManagerSelect, SectionHead, Tag } from "./bits";
 import type { LeagueData } from "./data";
+import { ordinal } from "./format";
 
 type Zone = "prizes" | "race" | "mid" | "danger" | "forfeit";
 
@@ -81,7 +82,7 @@ export function SeasonTracker({
       <SectionHead title="Season tracker">
         <ManagerSelect data={data} value={id} onChange={(v) => setPicked(v)} label="Manager" />
       </SectionHead>
-      <TrackerStrip data={data} id={id} odds={odds} />
+      <TrackerStrip data={data} id={id} />
       <TrackerChart data={data} history={history} id={id} mine={mine} myTeam={myTeam} gw={gw} last={last} onPick={setWeek} />
       <TrackerPanel data={data} history={history} id={id} name={name} gw={gw} last={last} oddsThen={oddsThen} onPick={setWeek} />
       <Explainer>
@@ -110,17 +111,23 @@ export function SeasonTracker({
   );
 }
 
-function TrackerStrip({ data, id, odds }: { data: LeagueData; id: number; odds: OddsRow[] }) {
+function TrackerStrip({ data, id }: { data: LeagueData; id: number }) {
   const mine = scores(data.league).filter((s) => s.entryId === id);
   const pts = mine.reduce((a, s) => a + (s.result === "W" ? 3 : s.result === "D" ? 1 : 0), 0);
-  const o = odds.find((r) => r.entryId === id);
-  const up = top3(o);
-  const down = bottom4(o);
+  const rank = computeStandings(data.league).find((r) => r.entryId === id)?.rank;
   return (
     <div className="stat-row tracker-strip">
       <div className="stat">
         <span className="stat-value">{pts}</span>
         <span className="stat-label">Points</span>
+      </div>
+      <div className="stat">
+        <span className="stat-value">{rank ? ordinal(rank) : "–"}</span>
+        <span className="stat-label">Place</span>
+      </div>
+      <div className="stat">
+        <span className="stat-value">{mine.length ? (pts / mine.length).toFixed(2) : "–"}</span>
+        <span className="stat-label">Per GW</span>
       </div>
       <div className="stat">
         <span className="stat-value form">
@@ -132,13 +139,31 @@ function TrackerStrip({ data, id, odds }: { data: LeagueData; id: number; odds: 
         </span>
         <span className="stat-label">Last five</span>
       </div>
-      <div className="stat">
-        <span className="stat-value">{up === null ? "–" : pctOf(up)}</span>
-        <span className="stat-label">Top 3 odds</span>
+    </div>
+  );
+}
+
+/** Top 3 / mid table / bottom 4 as one green-grey-red bar with the numbers underneath. */
+function OutcomeBar({ top, bottom }: { top: number; bottom: number }) {
+  const mid = Math.max(0, 1 - top - bottom);
+  const parts = [
+    { key: "top", label: "Top 3", p: top },
+    { key: "mid", label: "Mid table", p: mid },
+    { key: "bottom", label: "Bottom 4", p: bottom },
+  ];
+  return (
+    <div className="outcome">
+      <div className="outcome-bar" role="img" aria-label={parts.map((x) => `${x.label} ${pctOf(x.p)}`).join(", ")}>
+        {parts.map((x) => (
+          <span key={x.key} className={`outcome-seg ${x.key}`} style={{ flexGrow: x.p }} />
+        ))}
       </div>
-      <div className="stat">
-        <span className="stat-value">{down === null ? "–" : pctOf(down)}</span>
-        <span className="stat-label">Bottom 4 odds</span>
+      <div className="outcome-legend">
+        {parts.map((x) => (
+          <span key={x.key} className={`outcome-item ${x.key}`}>
+            <span className="outcome-num">{pctOf(x.p)}</span> {x.label}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -355,30 +380,31 @@ function TrackerPanel({
   const forfeit = l.forfeitUpTo[gw];
   const opp = match ? data.labels.get(match.opponent) : null;
   const verb = match ? (match.result === "W" ? "Beat" : match.result === "L" ? "Lost to" : "Drew with") : null;
-  const when = gw === last ? "now" : `after GW${gw}`;
   // Their exact spot: made-up seasons where they had this many points after this week.
   const own = history.at(id, gw, pts);
   const exact = own.seasons >= history.enough ? own : history.atLeague(gw, pts);
   const exactOwn = exact === own;
   // Highest total first. Skip totals nobody could have yet (3 points a week).
   const most = 3 * gw;
-  const facts = [
-    prize !== null && prize <= most && { key: "prize", pts: prize, text: `${prize}+ points: top three more than 9 times in 10` },
-    race !== null &&
-      race <= most && {
-        key: "race",
-        pts: race,
-        text: race > 0 ? `${race}+ points: top three at least 1 time in 10` : "Any total: top three still at least 1 time in 10",
-      },
-    clear !== null && clear <= most && { key: "clear", pts: clear, text: `${clear}+ points: bottom four fewer than 1 time in 10` },
+  const targets: { key: string; pts: number; zone: Zone; text: string }[] = [
+    prize !== null && prize <= most && { key: "prize", pts: prize, zone: "prizes" as Zone, text: `${prize}+ points` },
+    race !== null && race > 0 && race <= most && { key: "race", pts: race, zone: "race" as Zone, text: `${race}+ points` },
+    clear !== null && clear <= most && { key: "clear", pts: clear, zone: "mid" as Zone, text: `${clear}+ points` },
     forfeit !== null && {
       key: "forfeit",
       pts: forfeit,
-      text: forfeit === 0 ? "No points: bottom four more than 9 times in 10" : `${forfeit} or fewer: bottom four more than 9 times in 10`,
+      zone: "forfeit" as Zone,
+      text: forfeit === 0 ? "0 points" : `${forfeit} or fewer`,
     },
   ]
-    .filter((f): f is { key: string; pts: number; text: string } => !!f)
+    .filter((f): f is { key: string; pts: number; zone: Zone; text: string } => !!f)
     .sort((a, b) => b.pts - a.pts);
+  const TARGET_WORDS: Record<string, string> = {
+    prize: "top three 9 times in 10",
+    race: "in the prize race",
+    clear: "clear of the forfeits",
+    forfeit: "bottom four 9 times in 10",
+  };
 
   return (
     <div className="card tracker-panel">
@@ -408,29 +434,44 @@ function TrackerPanel({
         )}
       </p>
       {up !== null && down !== null && (
-        <p className="tracker-odds">
-          Top 3 odds {when}: <strong>{pctOf(up)}</strong> · Bottom 4: <strong>{pctOf(down)}</strong>
-        </p>
-      )}
-      {exact.seasons > 0 && (
-        <div className="tracker-exact">
-          <p>
-            {exactOwn ? `${name}'s made-up seasons` : `Made-up seasons for all managers (too few of ${name}'s own)`} on exactly{" "}
-            <strong>{pts} points after GW{gw}</strong> ({exact.seasons.toLocaleString()}):
-          </p>
-          <div className="stat-row">
-            <StatTile label="Top 3" value={pctOf(exact.prizes / exact.seasons)} />
-            <StatTile label="Mid table" value={pctOf(1 - (exact.prizes + exact.forfeits) / exact.seasons)} />
-            <StatTile label="Bottom 4" value={pctOf(exact.forfeits / exact.seasons)} />
+        <div className="tracker-block main">
+          <div className="tracker-block-head">
+            <span className="strong">Season odds</span>
+            <span className="hint">{gw === last ? "the ones to go by" : `as they stood after GW${gw}`}</span>
           </div>
+          <p className="hint">
+            From the real table{gw === last ? "" : ` after GW${gw}`} and everyone's remaining fixtures.
+          </p>
+          <OutcomeBar top={up} bottom={down} />
         </div>
       )}
-      <p className="hint">Where the lines sit after GW{gw}:</p>
-      <ul className="plain tracker-facts">
-        {facts.map((f) => (
-          <li key={f.key}>{f.text}</li>
-        ))}
-      </ul>
+      {exact.seasons > 0 && (
+        <div className="tracker-block">
+          <div className="tracker-block-head">
+            <span className="strong">In {name}'s spot</span>
+            <span className="hint">how a total like this usually ends</span>
+          </div>
+          <p className="hint">
+            {exact.seasons.toLocaleString()} made-up seasons {exactOwn ? `where ${name} had` : "of any manager on"} exactly{" "}
+            {pts} points after GW{gw}. They ignore the real table, so they can differ from the odds.
+          </p>
+          <OutcomeBar top={exact.prizes / exact.seasons} bottom={exact.forfeits / exact.seasons} />
+        </div>
+      )}
+      {targets.length > 0 && (
+        <div className="tracker-block">
+          <div className="tracker-block-head">
+            <span className="strong">Points targets after GW{gw}</span>
+          </div>
+          <ul className="plain tracker-targets">
+            {targets.map((t) => (
+              <li key={t.key}>
+                <Tag tone={ZONE_TONE[t.zone]}>{t.text}</Tag> {TARGET_WORDS[t.key]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
