@@ -367,6 +367,14 @@ function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsig
   const [rounds, setRounds] = useState(2);
   const [who, setWho] = useShownManager();
   const shown = who !== null ? redraft.filter((r) => r.entryId === who) : redraft.filter((r) => r.round <= rounds);
+  const drafted = useMemo(() => new Map(data.draft.map((c) => [c.element, c])), [data.draft]);
+  /** Where a player really went: "Was pick 47 (Joe)", or not at all. */
+  const wentAt = (element: number, index: number) => {
+    const c = drafted.get(element);
+    if (!c) return "Not drafted";
+    if (c.index === index) return "Same as the real pick";
+    return `Was pick ${c.index} (${data.labels.get(c.entry) ?? "someone"})`;
+  };
   return (
     <section>
       <SectionHead title="Hindsight redraft">
@@ -417,6 +425,7 @@ function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsig
                       <>
                         <PlayerName id={r.bestAvailable} data={data} detail={false} />{" "}
                         <span className="player-meta">{r.bestAvailablePoints}</span>
+                        <div className="player-meta went-at">{wentAt(r.bestAvailable, r.index)}</div>
                       </>
                     )}
                   </td>
@@ -424,6 +433,7 @@ function Redraft({ redraft, data, myTeam }: { redraft: ReturnType<typeof hindsig
                 <td className="left">
                   <PlayerName id={r.hindsight} data={data} detail={false} />{" "}
                   <span className="player-meta">{r.hindsightPoints}</span>
+                  <div className="player-meta went-at">{wentAt(r.hindsight, r.index)}</div>
                 </td>
               </tr>
             ))}

@@ -3516,3 +3516,8 @@ button.link.share-close {
   justify-content: flex-end;
   margin-top: var(--sp-2);
 }
+
+/* Draft > Redraft: where a "should have taken" player really went. Wraps rather than widening the table. */
+.went-at {
+  white-space: normal;
+}
