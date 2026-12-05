@@ -31,7 +31,7 @@ S = an afternoon, M = a session, L = several sessions or needs new data.
 | # | Feature | What it does | Seen at | Effort |
 |---|---------|--------------|---------|--------|
 | 7 | **Weekly recap page** (BUILT, League > Recap) | Auto-written roundup of each gameweek (biggest win, worst bench, trade of the week). Could feed the awards graphic. | draftfpl.live, Sleeper | M |
-| 8 | **WhatsApp-ready share cards** (BUILT: Live matches, trades, manager pages, recap) | One-tap image of a match result, trade verdict or manager card to post in the group chat. | ffwrapped | M |
+| 8 | **WhatsApp-ready share cards** (BUILT: Live, trades, manager pages, recap, tracker, and every table and leaderboard section) | One-tap image of a match result, trade verdict or manager card to post in the group chat. | ffwrapped | M |
 | 9 | **Season "Wrapped"** | End-of-season story per manager: best trade, worst drop, luckiest week. | ffwrapped | L |
 | 10 | **Rivalry pages** (BUILT, League > Head to head) | All-time record between any two managers, with trades between them. Extends H2H. | Sleeper tools | S |
 

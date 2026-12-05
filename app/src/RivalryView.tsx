@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { rivalry, rivalryContext, type Rivalry, type TapeKey, type TapeRow } from "../../shared/rivalry";
-import { hashParams, Manager, ManagerSelect, PlayerName, replaceHashParams, ScrollTable } from "./bits";
+import type { ShareCard } from "../../shared/share";
+import { hashParams, Manager, ManagerSelect, PlayerName, replaceHashParams, ScrollTable, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { ordinal } from "./format";
+import { ShareButton } from "./ShareButton";
+import { sectionCard } from "./shareCards";
 import { TradeCard } from "./TradesPage";
 import { Battle } from "./WaiversPage";
 
@@ -56,7 +59,9 @@ export function RivalryView({ data, myTeam }: { data: LeagueData; myTeam: number
   return (
     <>
       <section>
-        <h2>Head to head</h2>
+        <SectionHead title="Head to head">
+          <ShareButton what={`${A} v ${B}`} card={() => rivalryCard(r, data, A, B)} />
+        </SectionHead>
         <div className="h2h-pickers">
           <ManagerSelect data={data} value={first} onChange={(a) => setPick({ a, b: pick.b })} label="First manager" />
           <span className="muted">v</span>
@@ -107,6 +112,48 @@ function defaultOpponent(data: LeagueData, me: number): number | undefined {
   const m = mine.find((x) => !x.finished) ?? mine.at(-1);
   if (!m) return undefined;
   return toEntry.get(m.league_entry_1) === me ? toEntry.get(m.league_entry_2) : toEntry.get(m.league_entry_1);
+}
+
+/** The pair as a picture: their head to head record, then the tale of the tape. */
+function rivalryCard(r: Rivalry, data: LeagueData, A: string, B: string): ShareCard {
+  const h = r.meetings;
+  const aLines = r.tape.filter((t) => t.leader === r.a).length;
+  const bLines = r.tape.filter((t) => t.leader === r.b).length;
+  const tape =
+    aLines === bLines
+      ? `Dead level on the tape: ${aLines} lines each.`
+      : `${aLines > bLines ? A : B} ahead on ${Math.max(aLines, bLines)} of the ${r.tape.length} lines.`;
+  return sectionCard(data, {
+    title: `${A} v ${B}`,
+    subtitle: "Head to head",
+    blocks: [
+      {
+        kind: "headline",
+        text: `${h.aWins} – ${h.bWins}`,
+        tone: h.aWins === h.bWins ? undefined : "good",
+        detail:
+          h.matches.length === 0
+            ? "They haven't played each other yet."
+            : `${h.aWins > h.bWins ? `${A} leads` : h.bWins > h.aWins ? `${B} leads` : "Level"} after ${h.matches.length} ${h.matches.length === 1 ? "meeting" : "meetings"}${h.draws ? `, ${h.draws} drawn` : ""}. Points ${h.aPoints}–${h.bPoints}.`,
+      },
+      {
+        kind: "table",
+        title: "Tale of the tape",
+        columns: ["", A, B],
+        strong: 0,
+        rows: r.tape.map((t) => ({
+          cells: [
+            TAPE[t.key].label,
+            { text: TAPE[t.key].show(t.a), tone: t.leader === r.a ? "good" : undefined },
+            { text: TAPE[t.key].show(t.b), tone: t.leader === r.b ? "good" : undefined },
+          ],
+        })),
+        note: tape,
+      },
+    ],
+    caption: `${A} v ${B}: ${h.aWins}–${h.bWins} head to head. ${tape}`,
+    file: `${A}-v-${B}`,
+  });
 }
 
 // ---------------------------------------------------------------- meetings

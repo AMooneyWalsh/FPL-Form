@@ -1,6 +1,8 @@
 import { useState, type PointerEvent } from "react";
 import { timelineStory, tradeTimeline, type TimelinePoint, type TradeVerdict } from "../../shared/moves";
-import { Manager } from "./bits";
+import { Manager, SectionHead } from "./bits";
+import { ShareButton } from "./ShareButton";
+import { linesRows, sectionCard } from "./shareCards";
 import type { LeagueData } from "./data";
 
 // Every trade's week-by-week verdict, worked out once per load of the league
@@ -181,7 +183,34 @@ export function Turnarounds({
   if (rows.length === 0) return null;
   return (
     <section>
-      <h2>Biggest turnarounds</h2>
+      <SectionHead title="Biggest turnarounds">
+        <ShareButton
+          what="the biggest trade turnarounds"
+          card={() => {
+            const name = (id: number) => data.labels.get(id) ?? "Someone";
+            return sectionCard(data, {
+              title: "Biggest turnarounds",
+              subtitle: "Trades where the manager ahead now was once behind",
+              blocks: rows.map(({ v, from }) => {
+                const loser = v.winner === v.offerer.entryId ? v.receiver.entryId : v.offerer.entryId;
+                return {
+                  kind: "lines" as const,
+                  title: `GW${v.event} trade`,
+                  rows: linesRows(
+                    [
+                      { id: v.winner!, label: `${name(v.winner!)} was ${from} behind`, value: `now +${v.margin}`, tone: "good" as const },
+                      { id: loser, label: `against ${name(loser)}` },
+                    ],
+                    myTeam,
+                  ),
+                };
+              }),
+              caption: `Biggest trade turnaround: ${name(rows[0].v.winner!)} came from ${rows[0].from} behind.`,
+              file: "trade-turnarounds",
+            });
+          }}
+        />
+      </SectionHead>
       <p className="hint">Trades where the manager ahead now was once behind.</p>
       <ul className="plain card turnarounds">
         {rows.map(({ v, from }) => {

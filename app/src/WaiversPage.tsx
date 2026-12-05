@@ -6,6 +6,8 @@ import { freeAgentSignings } from "../../shared/waivers";
 import { Explainer, FoldSection, Manager, nobody, PlayerName, RowNo, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { deadlineTime } from "./format";
+import { ShareButton } from "./ShareButton";
+import { linesRows, sectionCard } from "./shareCards";
 
 export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const [who, setWho] = useShownManager();
@@ -22,7 +24,45 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
       <WaiverOrder data={data} myTeam={myTeam} />
 
       <section>
-        <h2>Waiver record</h2>
+        <SectionHead title="Waiver record">
+          <ShareButton
+            what="the waiver record"
+            card={() => {
+              const name = (id: number) => data.labels.get(id) ?? "Someone";
+              const player = (id: number) => data.players.get(id)?.name ?? "Someone";
+              const best = [...signings].sort((a, b) => b.points - a.points).slice(0, 3);
+              return sectionCard(data, {
+                title: "Waiver record",
+                subtitle: `After GW${lastFinishedEvent(data.league)}`,
+                blocks: [
+                  {
+                    kind: "table",
+                    columns: ["Manager", "Won", "Lost out", "Pts"],
+                    rows: record.map((r) => ({
+                      mine: r.entryId === myTeam,
+                      cells: [name(r.entryId), `${r.won}/${r.claims}`, String(r.outbid), String(r.pickupPoints)],
+                    })),
+                    note: "Won: claims won out of claims made. Pts: what everyone they signed has scored in their starting XI.",
+                  },
+                  ...(best.length
+                    ? [
+                        {
+                          kind: "lines" as const,
+                          title: "Best free agent signings",
+                          rows: linesRows(
+                            best.map((f) => ({ id: f.entryId, label: `${player(f.elementIn)} (${name(f.entryId)}, GW${f.event})`, value: `${f.points} pts` })),
+                            myTeam,
+                          ),
+                        },
+                      ]
+                    : []),
+                ],
+                caption: `Waiver record: ${name(record[0].entryId)} top on ${record[0].pickupPoints} pick-up points.`,
+                file: "waiver-record",
+              });
+            }}
+          />
+        </SectionHead>
         <p className="hint">
           Pick-up points are what everyone they've signed (waivers and free agents) has scored in their starting XI.
         </p>

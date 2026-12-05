@@ -15,6 +15,7 @@ import {
   type ShareTag,
   type ShareTone,
   type StatsBlock,
+  type TableBlock,
   type VersusBlock,
   type VersusSide,
 } from "../../shared/share";
@@ -255,6 +256,8 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return tracker(pen, b, x, y, w);
     case "outcome":
       return outcome(pen, b, x, y, w);
+    case "table":
+      return table(pen, b, x, y, w);
   }
 }
 
@@ -327,7 +330,8 @@ function row(pen: Pen, r: ShareRow, x: number, y: number, w: number): number {
     align: "right",
   };
   const valueW = r.value ? measure(pen, valueStyle)(r.value) + t.size("--sp-2") : 0;
-  line(pen, r.label, x, y + pad, w - valueW, { size, color: t.color("--text") });
+  if (r.mine) mineBar(pen, x, y, w, h);
+  line(pen, r.label, x, y + pad, w - valueW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
   if (r.value) line(pen, r.value, x + w, y + pad, w, valueStyle);
   return h;
 }
@@ -398,6 +402,76 @@ function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number): number
     return h;
   };
   const h = pad + body({ ...pen, draw: false }) + pad - t.size("--sp-2");
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/** The purple wash behind the viewer's own row, a little wider than the row's text. */
+function mineBar(pen: Pen, x: number, y: number, w: number, h: number) {
+  const { t } = pen;
+  const out = t.size("--sp-2");
+  box(pen, x - out, y, w + 2 * out, h, { fill: t.color("--mine"), radius: t.size("--r-md") });
+}
+
+/**
+ * A table on a card: small capital column labels, then rows with thin lines
+ * between them. Number columns are as wide as their widest entry; the name
+ * column gets the rest.
+ */
+function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const gap = t.size("--sp-4");
+  const size = t.size("--fs-md");
+  const rowH = size * 1.55;
+  const strong = b.strong ?? b.columns.length - 1;
+  const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
+  const cell = (c: string | { text: string; tone?: ShareTone } | undefined) => (typeof c === "string" ? { text: c } : (c ?? { text: "" }));
+  // measure() sets the font when called, so measure each style just before using it.
+  const headW = (text: string) => measure(pen, head)(text);
+  const numW = (text: string) => measure(pen, { size, weight: 700, color: "" })(text);
+  const widths = b.columns.map((label, j) =>
+    j === 0 ? 0 : Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => numW(cell(r.cells[j]).text))),
+  );
+  const rights: number[] = [];
+  let edge = x + pad + inner;
+  for (let j = b.columns.length - 1; j >= 1; j--) {
+    rights[j] = edge;
+    edge -= widths[j] + gap;
+  }
+  const nameW = edge + gap - (x + pad) - gap;
+
+  const body = (p: Pen) => {
+    let h = b.title ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-2") : 0;
+    line(p, b.columns[0].toUpperCase(), x + pad, y + pad + h, nameW, head);
+    for (let j = 1; j < b.columns.length; j++) line(p, b.columns[j].toUpperCase(), rights[j], y + pad + h, widths[j], { ...head, align: "right" });
+    h += head.size * LINE + t.size("--sp-1");
+    b.rows.forEach((r, i) => {
+      const top = y + pad + h;
+      if (p.draw && i > 0 && !r.mine && !b.rows[i - 1].mine) {
+        p.ctx.fillStyle = t.color("--line");
+        p.ctx.fillRect(x + pad, top, inner, SCALE);
+      }
+      if (r.mine) mineBar(p, x + pad, top, inner, rowH);
+      const textTop = top + (rowH - size * LINE) / 2;
+      const name = cell(r.cells[0]);
+      line(p, name.text, x + pad, textTop, nameW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
+      for (let j = 1; j < b.columns.length; j++) {
+        const c = cell(r.cells[j]);
+        const color = c.tone && c.tone !== "neutral" ? toneColor(t, c.tone) : r.mine ? t.color("--mine-text") : t.color("--text");
+        line(p, c.text, rights[j], textTop, widths[j] + gap, { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
+      }
+      h += rowH;
+    });
+    if (b.note) {
+      h += t.size("--sp-2");
+      h += para(p, b.note, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
+    }
+    return h;
+  };
+  const h = pad + body({ ...pen, draw: false }) + pad;
   card(pen, x, y, w, h);
   body(pen);
   return h;

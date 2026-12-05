@@ -4,6 +4,7 @@ import { tradeCard } from "../../shared/share";
 import { Explainer, Manager, nobody, PlayerName, Pts, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
+import { sectionCard, signed, toneOf } from "./shareCards";
 import { TradeNetwork } from "./TradeNetwork";
 import { biggestTurnarounds, TradeWeeks, Turnarounds } from "./TradeWeeks";
 
@@ -26,7 +27,34 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
   return (
     <>
       <section>
-        <h2>Who's winning at trading</h2>
+        <SectionHead title="Who's winning at trading">
+          {ledger.some((r) => r.trades > 0) && (
+            <ShareButton
+              what="the trading table"
+              card={() => {
+                const traded = ledger.filter((r) => r.trades > 0);
+                const name = (id: number) => data.labels.get(id) ?? "Someone";
+                return sectionCard(data, {
+                  title: "Who's winning at trading",
+                  subtitle: `${verdicts.length} ${verdicts.length === 1 ? "trade" : "trades"} so far`,
+                  blocks: [
+                    {
+                      kind: "table",
+                      columns: ["Manager", "Trades", "Won", "Lost", "Net"],
+                      rows: traded.map((r) => ({
+                        mine: r.entryId === myTeam,
+                        cells: [name(r.entryId), String(r.trades), String(r.won), String(r.lost), { text: signed(r.net), tone: toneOf(r.net) }],
+                      })),
+                      note: "Net: points from the players they got, minus points from the ones they gave away (starting XI only).",
+                    },
+                  ],
+                  caption: `Who's winning at trading: ${name(traded[0].entryId)} on ${signed(traded[0].net)}.`,
+                  file: "trading-table",
+                });
+              }}
+            />
+          )}
+        </SectionHead>
         <p className="hint">Points from the players they got, minus points from the players they gave away.</p>
         <Explainer>
           <p>

@@ -35,7 +35,7 @@ export interface ShareCard {
   file: string;
 }
 
-export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock;
+export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock | TableBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -66,6 +66,8 @@ export interface ShareRow {
   label: string;
   value?: string;
   tone?: ShareTone;
+  /** The viewer's own team: picked out in purple, as on the site. */
+  mine?: boolean;
 }
 
 /** One big statement, e.g. a trade verdict, with a line of explanation under it. */
@@ -97,6 +99,32 @@ export interface LinesBlock {
   kind: "lines";
   title?: string;
   rows: ShareRow[];
+}
+
+/**
+ * A small table, like a .data table on the site: column labels, then one row
+ * each. The first column is the name (left), the rest are numbers (right).
+ */
+export interface TableBlock {
+  kind: "table";
+  title?: string;
+  columns: string[];
+  rows: TableRow[];
+  /** The column that matters most, drawn bold. Defaults to the last. */
+  strong?: number;
+  /** A quiet line under the table. */
+  note?: string;
+}
+
+export interface TableRow {
+  cells: (string | TableCell)[];
+  /** The viewer's own team: picked out in purple, as on the site. */
+  mine?: boolean;
+}
+
+export interface TableCell {
+  text: string;
+  tone?: ShareTone;
 }
 
 /** W/D/L chips, e.g. the last five results. */

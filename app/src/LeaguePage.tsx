@@ -15,6 +15,8 @@ import { OddsView } from "./OddsPage";
 import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
+import { ShareButton } from "./ShareButton";
+import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
 export const LEAGUE_VIEWS = [
@@ -50,10 +52,18 @@ export function LeaguePage({ data, myTeam, view }: { data: LeagueData; myTeam: n
 function TableView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const standings = useMemo(() => computeStandings(data.league), [data]);
   const [compare, setCompare] = useState<number | null>(null);
+  const last = lastFinishedEvent(data.league);
   return (
     <>
       <section>
-        <h2>League table</h2>
+        <SectionHead title="League table">
+          {last > 0 && (
+            <ShareButton
+              what="the league table"
+              card={() => standingsCard(data, standings, myTeam, { title: "League table", subtitle: `After GW${last}`, file: `table-gw${last}` })}
+            />
+          )}
+        </SectionHead>
         <StandingsTable rows={standings} myTeam={myTeam} />
       </section>
       <section>
@@ -159,7 +169,20 @@ function FormView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
   const rows = useMemo(() => computeStandings(data.league, last, from), [data, last, from]);
   return (
     <section>
-      <h2>Form</h2>
+      <SectionHead title="Form">
+        {last > 0 && (
+          <ShareButton
+            what="the form table"
+            card={() =>
+              standingsCard(data, rows, myTeam, {
+                title: "Form table",
+                subtitle: from === last ? `GW${last} only` : `GW${from} to GW${last}`,
+                file: `form-gw${from}-${last}`,
+              })
+            }
+          />
+        )}
+      </SectionHead>
       <p className="hint">
         The table over just GW{from}–{last}.
       </p>
@@ -186,7 +209,32 @@ function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
   return (
     <>
       <section>
-        <h2>Fixture luck</h2>
+        <SectionHead title="Fixture luck">
+          <ShareButton
+            what="fixture luck"
+            card={() =>
+              sectionCard(data, {
+                title: "Fixture luck",
+                subtitle: from === 1 ? `All season, to GW${last}` : `GW${from} to GW${last}`,
+                blocks: [
+                  {
+                    kind: "table",
+                    columns: ["Manager", "Exp W", "Won", "Luck"],
+                    rows: [...rows]
+                      .sort((a, b) => b.luck - a.luck)
+                      .map((r) => ({
+                        mine: r.entryId === myTeam,
+                        cells: [data.labels.get(r.entryId) ?? "Someone", String(r.expectedWins), String(r.wins), { text: signed(r.luck), tone: toneOf(r.luck) }],
+                      })),
+                    note: "Exp W: weeks they beat the league's middle score. Luck is wins minus that.",
+                  },
+                ],
+                caption: `Fixture luck: ${names(best)} the jammiest (${signed(best)}), ${names(worst)} the most robbed (${worst}).`,
+                file: `luck-gw${from}-${last}`,
+              })
+            }
+          />
+        </SectionHead>
         <p className="hint">Wins compared with how often you outscored the league's middle score.</p>
         <Explainer>
           <p>
@@ -279,10 +327,50 @@ function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null
   const rec = useMemo(() => records(data.league), [data]);
   const order = useMemo(() => computeStandings(data.league).map((r) => r.entryId), [data]);
   const sorted = [...st].sort((x, y) => order.indexOf(x.entryId) - order.indexOf(y.entryId));
+  const last = lastFinishedEvent(data.league);
+  const recordRows = (rows: Score[], show: (r: Score) => string) =>
+    linesRows(
+      rows.slice(0, 3).map((r) => ({ id: r.entryId, label: `${who(data, r.entryId)} · GW${r.event}`, value: show(r) })),
+      myTeam,
+    );
   return (
     <>
       <section>
-        <h2>Streaks</h2>
+        <SectionHead title="Streaks">
+          {last > 0 && (
+            <ShareButton
+              what="the streaks table"
+              card={() =>
+                sectionCard(data, {
+                  title: "Streaks",
+                  subtitle: `After GW${last}`,
+                  blocks: [
+                    {
+                      kind: "table",
+                      columns: ["Manager", "Now", "Best W", "Unbeaten", "Worst L"],
+                      strong: 1,
+                      rows: sorted.map((s) => ({
+                        mine: s.entryId === myTeam,
+                        cells: [
+                          who(data, s.entryId),
+                          s.currentType
+                            ? { text: `${s.current}${s.currentType}`, tone: s.currentType === "W" ? "good" : s.currentType === "L" ? "bad" : undefined }
+                            : "–",
+                          String(s.longestWin),
+                          String(s.longestUnbeaten),
+                          String(s.longestLoss),
+                        ],
+                      })),
+                      note: "Unbeaten counts draws too. Worst L is the longest losing run.",
+                    },
+                  ],
+                  caption: `Streaks after GW${last}.`,
+                  file: `streaks-gw${last}`,
+                })
+              }
+            />
+          )}
+        </SectionHead>
         <ScrollTable>
           <table className="data">
             <thead>
@@ -326,7 +414,26 @@ function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null
         </ScrollTable>
       </section>
       <section>
-        <h2>Records</h2>
+        <SectionHead title="Records">
+          {rec.highest.length > 0 && (
+            <ShareButton
+              what="the league records"
+              card={() =>
+                sectionCard(data, {
+                  title: "Records",
+                  subtitle: `This season, to GW${last}`,
+                  blocks: [
+                    { kind: "lines", title: "Highest scores", rows: recordRows(rec.highest, (r) => String(r.score)) },
+                    { kind: "lines", title: "Lowest scores", rows: recordRows(rec.lowest, (r) => String(r.score)) },
+                    { kind: "lines", title: "Biggest wins", rows: recordRows(rec.biggestWins, (r) => `${r.score}–${r.against}`) },
+                  ],
+                  caption: `League records: highest score ${rec.highest[0].score} by ${who(data, rec.highest[0].entryId)} in GW${rec.highest[0].event}.`,
+                  file: `records-gw${last}`,
+                })
+              }
+            />
+          )}
+        </SectionHead>
         <div className="two-col">
           <RecordList title="Highest scores" rows={rec.highest} data={data} myTeam={myTeam} show="result" />
           <RecordList title="Lowest scores" rows={rec.lowest} data={data} myTeam={myTeam} show="result" />

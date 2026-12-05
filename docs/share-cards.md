@@ -1,6 +1,6 @@
 # Share cards
 
-A "Share" button on Live matches, opened trade cards and manager pages. It draws a picture of that thing, shows a preview, and then opens the phone's share sheet (WhatsApp included) or saves the image where sharing isn't supported. The pictures are for the league chat, so the site only gets one small line at the bottom ("draftyinhere.com"), like the awards graphics in `scripts/awards/`.
+A "Share" button on almost every section of the site: Live matches and the Live table, stars and regrets, opened trade cards, manager pages, the season tracker, and the section headers of every table and leaderboard (league table, form, luck, streaks, records, power rankings, odds, prizes and forfeits, head to head, trading, turnarounds, waiver record, draft grades, steals and busts, original squads). It draws a picture of that thing, shows a preview, and then opens the phone's share sheet (WhatsApp included) or saves the image where sharing isn't supported. The pictures are for the league chat, so the site only gets one small line at the bottom ("draftyinhere.com"), like the awards graphics in `scripts/awards/`.
 
 ## How it works
 
@@ -19,6 +19,8 @@ Three layers, so the words can be tested and the drawing reused:
 
 The season tracker card is built in `SeasonTracker.tsx` (`seasonShareCard`, button under the panel): it shows the chosen manager and week, the chart up to that week, and the season odds against "in their spot", exactly as the panel does.
 
+Section cards (tables and leaderboards) are built where their numbers already are, with the helpers in `app/src/shareCards.ts` (`sectionCard` for the league-name band, `standingsCard` for the league and form tables, `who`, `signed`, `toneOf`, `linesRows`). The button goes in the section's `SectionHead`, on the right. Tables of 14 managers come out about 1650 tall; that's fine for chat apps, which show them whole when tapped.
+
 The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it reuses that page's season summary and `rankOf` league ranks, so the picture says exactly what the page says.
 
 ## Blocks
@@ -28,7 +30,8 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `versus` | Two panels side by side: name, detail, a big number, optional badge and note, then rows. `highlight` makes a panel green (winner). Rows line up across both panels. | Match, trade |
 | `stats` | Tiles like `StatTile`, with optional league rank coloured by tone. Four across uses `--fs-lg` (like the site); fewer get bigger numbers. `columns` to wrap. | Manager |
 | `form` | A label and W/D/L chips. | Manager |
-| `lines` | A card of "label ... value" rows under an optional title. | Style guide example (and the weekly recap, later) |
+| `lines` | A card of "label ... value" rows under an optional title. `mine` picks out the viewer's row in purple. | Records, steals and busts, stars and regrets, turnarounds, recap |
+| `table` | A table like `.data` on the site: small capital column labels, the first column a name on the left, the rest numbers on the right (as wide as their widest entry). Cells can carry a tone, `mine` rows are purple, `strong` picks the bold column (default the last), optional `note` under it. | Every table and leaderboard card |
 | `headline` | One big statement with a line or two under it. | Style guide example |
 | `tracker` | The season tracker chart: five bands (as edges per gameweek), everyone's lines faint, theirs on top, a marker on the chosen week. Band names go right of that week so they never sit on a line. | Season tracker |
 | `outcome` | A small table: Top 3 / Mid table / Bottom 4 across, one row per bar (title, numbers, green/grey/red bar), the `main` row bigger, optional footnote (up to 3 lines). | Season tracker |
@@ -39,7 +42,7 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 
 1. Write a builder that returns a `ShareCard`. If it only needs `shared/` data, put it in `shared/share.ts` with a test; if it needs a page's own sums, put it next to them, as the manager card does.
 2. Use the blocks above; add a new block kind only if none fits (a type in `shared/share.ts`, a draw function in `app/src/share.ts`, and an example on `#/styleguide` via `exampleShareCard`).
-3. Drop `<ShareButton what="..." card={() => yourCard(...)} />` where it belongs, never inside a `.fold-btn` or a link. Use `shareNames(data)` for names.
+3. Put `<ShareButton what="..." card={() => yourCard(...)} />` where it belongs, never inside a `.fold-btn` or a link. Use `shareNames(data)` for names.
 4. Check the picture: open it on `#/styleguide` or the page, or use a headless browser to tap the button and save the preview image's blob. Plain English, no em dashes, under 1350 tall.
 
 ## Browser support

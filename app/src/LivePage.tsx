@@ -31,6 +31,7 @@ import { ordinal } from "../../shared/recap";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
+import { linesRows, sectionCard } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
 export const LIVE_VIEWS = [
@@ -761,7 +762,32 @@ function Performers({ ctx }: { ctx: Ctx }) {
   if (best.length === 0) return null;
   return (
     <section>
-      <h2>Stars and regrets</h2>
+      <SectionHead title="Stars and regrets">
+        <ShareButton
+          what={`gameweek ${ctx.gw.event}'s stars and regrets`}
+          card={() => {
+            const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
+            const rows = (list: Performer[]) =>
+              linesRows(
+                list.map((r) => ({ id: r.entryId, label: `${ctx.data.players.get(r.element)?.name ?? "Someone"} (${name(r.entryId)})`, value: String(r.points) })),
+                ctx.myTeam,
+              );
+            const live = ctx.phase === "live";
+            const star = best[0];
+            return sectionCard(ctx.data, {
+              title: "Stars and regrets",
+              subtitle: `Gameweek ${ctx.gw.event}`,
+              tag: live ? { text: "Live", tone: "live", outline: true } : undefined,
+              blocks: [
+                { kind: "lines", title: "Top scorers", rows: rows(best) },
+                ...(benched.length ? [{ kind: "lines" as const, title: "Left on the bench", rows: rows(benched) }] : []),
+              ],
+              caption: `GW${ctx.gw.event} star: ${ctx.data.players.get(star.element)?.name ?? "Someone"} with ${star.points} for ${name(star.entryId)}.`,
+              file: `stars-gw${ctx.gw.event}`,
+            });
+          }}
+        />
+      </SectionHead>
       <div className="two-col">
         <PerformerList title="Top scorers" rows={best} ctx={ctx} />
         <PerformerList title="Left on the bench" rows={benched} ctx={ctx} empty="Nobody who scored is on a bench." />
@@ -817,6 +843,39 @@ function TableView({ ctx }: { ctx: Ctx }) {
     <section>
       <SectionHead title={phase === "upcoming" ? `Table before gameweek ${gw.event}` : phase === "live" ? "Live table" : `Table after gameweek ${gw.event}`}>
         {phase === "live" && <span className="phase phase-live">Live</span>}
+        {phase !== "upcoming" && (
+          <ShareButton
+            what="the table"
+            card={() =>
+              sectionCard(data, {
+                title: phase === "live" ? "Live table" : `Table after GW${gw.event}`,
+                subtitle: phase === "live" ? `If gameweek ${gw.event} ended now` : `Gameweek ${gw.event}`,
+                tag: phase === "live" ? { text: "Live", tone: "live", outline: true } : undefined,
+                blocks: [
+                  {
+                    kind: "table",
+                    columns: ["Manager", "GW", "Pts"],
+                    rows: ctx.table.map((r) => {
+                      const moved = moves.get(r.entryId) ?? 0;
+                      const wk = week.get(r.entryId);
+                      const res = wk ? (wk.score > wk.against ? "good" : wk.score < wk.against ? "bad" : undefined) : undefined;
+                      return {
+                        mine: r.entryId === myTeam,
+                        cells: [
+                          `${r.rank}  ${data.labels.get(r.entryId) ?? "Someone"}${moved > 0 ? `  ▲${moved}` : moved < 0 ? `  ▼${-moved}` : ""}`,
+                          { text: wk ? `${wk.score}-${wk.against}` : "–", tone: res },
+                          String(r.total),
+                        ],
+                      };
+                    }),
+                  },
+                ],
+                caption: `${phase === "live" ? "Live table" : `Table after GW${gw.event}`}: ${data.labels.get(ctx.table[0]?.entryId ?? 0) ?? "Someone"} top.`,
+                file: `${phase === "live" ? "live-table" : "table"}-gw${gw.event}`,
+              })
+            }
+          />
+        )}
       </SectionHead>
       <p className="hint">
         {phase === "upcoming"
