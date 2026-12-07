@@ -6,6 +6,7 @@ import {
   wrapToWidth,
   type FormBlock,
   type HeadlineBlock,
+  type HeatBlock,
   type LinesBlock,
   type OutcomeBlock,
   type TrackerBlock,
@@ -39,19 +40,21 @@ export function shareImage(card: ShareCard): Promise<Blob> {
   );
 }
 
-/** Draws the card on a new canvas, SHARE_WIDTH wide and as tall as it needs (at least square). */
+/** Draws the card on a new canvas, SHARE_WIDTH wide (twice that if `wide`) and as tall as it needs (at least square unless wide). */
 export function drawShareCard(card: ShareCard): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  canvas.width = SHARE_WIDTH;
+  canvas.width = cardWidth(card);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This browser can't draw pictures.");
   const t = pageTheme();
   // Measure first, then size the canvas (which clears it) and draw for real.
-  const height = Math.max(MIN_HEIGHT, layout({ ctx, t, draw: false }, card, 0));
+  const height = Math.max(card.wide ? 0 : MIN_HEIGHT, layout({ ctx, t, draw: false }, card, 0));
   canvas.height = height;
   layout({ ctx, t, draw: true }, card, height);
   return canvas;
 }
+
+const cardWidth = (card: ShareCard) => (card.wide ? 2 * SHARE_WIDTH : SHARE_WIDTH);
 
 // ---------------------------------------------------------------- theme
 
@@ -201,17 +204,18 @@ function heading(pen: Pen, text: string, x: number, y: number, w: number): numbe
 function layout(pen: Pen, c: ShareCard, height: number): number {
   const { t, ctx } = pen;
   const gutter = t.size("--sp-4");
-  const inner = SHARE_WIDTH - 2 * gutter;
+  const width = cardWidth(c);
+  const inner = width - 2 * gutter;
   if (pen.draw) {
     ctx.fillStyle = t.color("--bg");
-    ctx.fillRect(0, 0, SHARE_WIDTH, height);
+    ctx.fillRect(0, 0, width, height);
   }
 
   // The purple band: league name and tag, title, subtitle.
   const bandH = band({ ...pen, draw: false }, c, gutter, inner);
   if (pen.draw) {
     ctx.fillStyle = t.color("--brand");
-    ctx.fillRect(0, 0, SHARE_WIDTH, bandH);
+    ctx.fillRect(0, 0, width, bandH);
     band(pen, c, gutter, inner);
   }
 
@@ -221,7 +225,7 @@ function layout(pen: Pen, c: ShareCard, height: number): number {
   // One quiet line at the bottom: where it came from.
   const foot: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" };
   const footH = foot.size * LINE + 2 * t.size("--sp-3");
-  if (pen.draw) line(pen, SITE, SHARE_WIDTH / 2, height - footH + t.size("--sp-3"), inner, foot);
+  if (pen.draw) line(pen, SITE, width / 2, height - footH + t.size("--sp-3"), inner, foot);
   return y - t.size("--sp-3") + footH;
 }
 
@@ -259,6 +263,8 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return outcome(pen, b, x, y, w);
     case "table":
       return table(pen, b, x, y, w);
+    case "heat":
+      return heat(pen, b, x, y, w);
   }
 }
 
@@ -479,6 +485,70 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
         if (c.sub) line(p, c.sub, rights[j], textTop + size * LINE, widths[j], subStyle);
       }
       h += thisH;
+    });
+    if (b.note) {
+      h += t.size("--sp-2");
+      h += para(p, b.note, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
+    }
+    return h;
+  };
+  const h = pad + body({ ...pen, draw: false }) + pad;
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/**
+ * A shaded grid on a card: names down the left, small capital column labels
+ * coloured by their tone, then one tinted cell per column with a thin gap
+ * between cells, like the odds page's "Every finishing place".
+ */
+function heat(pen: Pen, b: HeatBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const size = t.size(b.big ? "--fs-sm" : "--fs-xs");
+  const nameStyle: TextStyle = { size: t.size("--fs-sm"), color: t.color("--text") };
+  const nameW = Math.min(inner * 0.2, Math.max(...b.rows.map((r) => measure(pen, { ...nameStyle, weight: 700 })(r.name))) + t.size("--sp-2"));
+  const cellW = (inner - nameW) / b.columns.length;
+  const rowH = (b.rowHeight ?? 15) * SCALE;
+  const gap = SCALE;
+  const headColor = (tone?: ShareTone) => t.color(tone === "good" ? "--good-text" : tone === "bad" ? "--bad-text" : "--muted");
+
+  const body = (p: Pen) => {
+    let h = 0;
+    b.columns.forEach((c, j) =>
+      line(p, c.label.toUpperCase(), x + pad + nameW + cellW * (j + 0.5), y + pad, cellW, {
+        size,
+        weight: 700,
+        color: headColor(c.tone),
+        align: "center",
+      }),
+    );
+    h += size * LINE + t.size("--sp-1");
+    b.rows.forEach((r) => {
+      const top = y + pad + h;
+      if (r.mine) mineBar(p, x + pad, top, nameW, rowH);
+      line(p, r.name, x + pad, top + (rowH - nameStyle.size * LINE) / 2, nameW - t.size("--sp-1"),
+        r.mine ? { ...nameStyle, weight: 700, color: t.color("--mine-text") } : nameStyle);
+      r.cells.forEach((c, j) => {
+        const left = x + pad + nameW + cellW * j;
+        if (p.draw && c.mix > 0) {
+          p.ctx.globalAlpha = Math.min(1, c.mix);
+          p.ctx.fillStyle = toneColor(t, c.tone);
+          p.ctx.fillRect(left + gap / 2, top + gap / 2, cellW - gap, rowH - gap);
+          p.ctx.globalAlpha = 1;
+        }
+        if (!c.text) return;
+        const hot = c.mix >= 0.55;
+        line(p, c.text, left + cellW / 2, top + (rowH - size * LINE) / 2, cellW - gap, {
+          size,
+          weight: hot ? 700 : 400,
+          color: hot ? t.color("--on-color") : c.tiny ? t.color("--muted") : t.color("--text"),
+          align: "center",
+        });
+      });
+      h += rowH;
     });
     if (b.note) {
       h += t.size("--sp-2");

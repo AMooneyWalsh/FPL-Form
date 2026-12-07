@@ -35,6 +35,7 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `headline` | One big statement with a line or two under it. | Style guide example |
 | `tracker` | The season tracker chart: five bands (as edges per gameweek), everyone's lines faint, theirs on top, a marker on the chosen week. Band names go right of that week so they never sit on a line. | Season tracker |
 | `outcome` | A small table: Top 3 / Mid table / Bottom 4 across, one row per bar (title, numbers, green/grey/red bar), the `main` row bigger, optional footnote (up to 3 lines). | Season tracker |
+| `heat` | A shaded grid: names down the left, one tinted cell per column. Each cell has a `tone` (green / red / grey when none) and a `mix` from 0 (card colour) to 1 (full colour); strong cells get white bold text, `tiny` ones grey. Column labels take their tone's text colour. `rowHeight`, `big` and an optional `note`. | Odds > Every finishing place |
 
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
 
@@ -50,3 +51,6 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - Sharing files: Safari on iPhone (iOS 15+) and Chrome on Android. Desktop browsers mostly can't, so they get Save image only.
 - Some apps on iPhone have been known to drop the caption text when a picture is shared with it. The picture always goes; the caption is a bonus.
 - Drawing needs only Canvas 2D (`roundRect` isn't used, so older iPhones are fine). Letter spacing on the small capitals is skipped on browsers without `ctx.letterSpacing`.
+
+
+A card with `wide: true` is drawn landscape, twice the usual width and only as tall as it needs, for big grids that would be unreadable squeezed onto a phone-shaped card (the finishing places grid).

@@ -33,9 +33,11 @@ export interface ShareCard {
   caption: string;
   /** File name for the picture, without ".png". */
   file: string;
+  /** Landscape, twice as wide as usual, for big grids that shouldn't be squeezed onto a phone-shaped card. */
+  wide?: boolean;
 }
 
-export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock | TableBlock;
+export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock | TableBlock | HeatBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -129,6 +131,32 @@ export interface TableCell {
   tone?: ShareTone;
   /** A small grey line under the text, e.g. "Pick 98, Mark". Makes the row taller. */
   sub?: string;
+}
+
+/**
+ * A grid of shaded cells, like the "Every finishing place" grid on the odds
+ * page: a name per row, one cell per column, each tinted by its tone (grey
+ * when none) from the card colour (mix 0) to full colour (mix 1).
+ */
+export interface HeatBlock {
+  kind: "heat";
+  columns: { label: string; tone?: ShareTone }[];
+  rows: { name: string; mine?: boolean; cells: HeatCell[] }[];
+  /** A quiet line under the grid. */
+  note?: string;
+  /** Row height in site pixels (default 15). */
+  rowHeight?: number;
+  /** Bigger cell text, for wide cards. */
+  big?: boolean;
+}
+
+export interface HeatCell {
+  text: string;
+  /** 0 to 1: how far from the card colour to the tone colour. */
+  mix: number;
+  tone?: ShareTone;
+  /** A very small chance ("<1"): drawn quieter. */
+  tiny?: boolean;
 }
 
 /** W/D/L chips, e.g. the last five results. */
