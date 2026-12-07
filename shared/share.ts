@@ -131,6 +131,8 @@ export interface TableCell {
   tone?: ShareTone;
   /** A small grey line under the text, e.g. "Pick 98, Mark". Makes the row taller. */
   sub?: string;
+  /** W/D/L chips drawn instead of the text, like the form column on the site. */
+  form?: ("W" | "D" | "L")[];
 }
 
 /**
