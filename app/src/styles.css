@@ -62,6 +62,7 @@
   --series-3: #1baf7a;
   --series-4: #eda100;
   --net-edge: #37003c;
+  --heat: #e34a56;
 
   /* Type scale. Six sizes and no others. Inputs are 16px so phones don't zoom in. */
   --fs-xs: 11px;
@@ -114,6 +115,7 @@
     --series-3: #199e70;
     --series-4: #c98500;
     --net-edge: #c9a3d1;
+    --heat: #e8606b;
     color-scheme: dark;
   }
 }
@@ -2470,6 +2472,34 @@ a.link {
 .odds-prizes .card {
   display: grid;
   gap: 0.2rem;
+}
+
+/* Season odds: every finishing place, shaded white to coral like Opta's predicted table. */
+.odds-heat th.num,
+.data.odds-heat td.heat {
+  text-align: center;
+  padding: var(--sp-2) var(--sp-1);
+  min-width: 36px;
+}
+.data.odds-heat td.heat {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--heat) var(--heat-mix, 0%), var(--surface));
+  border: 1px solid var(--surface);
+}
+.data.odds-heat td.heat.hot {
+  color: var(--on-color);
+  font-weight: 600;
+}
+.data.odds-heat td.heat.tiny {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.odds-heat th.prize {
+  color: var(--good-text);
+}
+.odds-heat th.forfeit {
+  color: var(--bad-text);
 }
 
 /* ---- header search ---- */

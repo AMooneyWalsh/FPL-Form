@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { lowestEachWeek, nextEventToPlay, seasonOdds, squadStrength, type OddsRow } from "../../shared/odds";
 import { lastFinishedEvent } from "../../shared/results";
 import type { Envelope, Player } from "../../shared/types";
@@ -261,8 +261,71 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
           they stay fairly open, and they'll sharpen as the season goes on.
         </p>
       </section>
+
+      <PlaceGrid data={data} myTeam={myTeam} sorted={sorted} />
     </>
   );
+}
+
+const PRIZE_PLACES = new Set(PRIZES.filter((p) => p.good).map((p) => p.place));
+const FORFEIT_PLACES = new Set(PRIZES.filter((p) => !p.good).map((p) => p.place));
+
+/**
+ * Everyone's chance of every finishing place, shaded white to coral like
+ * Opta's predicted league table. Rows run from likeliest to finish highest down.
+ */
+function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number | null; sorted: OddsRow[] }) {
+  if (sorted.length === 0) return null;
+  const places = sorted[0].places.map((_, i) => i + 1);
+  // The strongest cell gets the full colour, so the grid reads the same early and late in the season.
+  const top = Math.max(...sorted.flatMap((o) => o.places));
+  return (
+    <section>
+      <h2>Every finishing place</h2>
+      <p className="hint">Everyone's chance of ending up in each spot. The darker, the likelier.</p>
+      <ScrollTable>
+        <table className="data odds-heat">
+          <thead>
+            <tr>
+              <th className="left">Manager</th>
+              {places.map((n) => (
+                <th
+                  key={n}
+                  className={`num${PRIZE_PLACES.has(n) ? " prize" : FORFEIT_PLACES.has(n) ? " forfeit" : ""}`}
+                >
+                  {ordinal(n)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((o) => (
+              <tr key={o.entryId} className={o.entryId === myTeam ? "mine" : undefined}>
+                <td className="left">
+                  <Manager id={o.entryId} data={data} />
+                </td>
+                {o.places.map((p, i) => {
+                  const mix = top > 0 ? Math.round(Math.pow(p / top, 0.85) * 100) : 0;
+                  const cls = p === 0 ? "heat" : p < 0.005 ? "heat tiny" : mix >= 55 ? "heat hot" : "heat";
+                  return (
+                    <td key={i} className={cls} style={{ "--heat-mix": `${mix}%` } as CSSProperties}>
+                      {p === 0 ? "" : pct(p)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollTable>
+      <p className="hint">Green headings are the prize places, red the forfeits. A blank means it didn't happen once in 10,000 runs.</p>
+    </section>
+  );
+}
+
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th";
+  return `${n}${s}`;
 }
 
 /** The odds block on a manager's own page. */
