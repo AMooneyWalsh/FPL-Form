@@ -28,6 +28,7 @@ Check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|bor
 | Text on fills | `--on-color` (white), `--ink` (dark) | Text on a solid coloured badge |
 | Football | `--bonus`, `--yellow-card`, `--fdr-1` to `--fdr-5` | Bonus badge, cards, fixture difficulty |
 | Charts | `--series-1` to `--series-4`, `--net-edge` | Series 1 is always the viewer, series 2 whoever they compare with |
+| Chance grids | `--good`, `--neutral`, `--bad` mixed into `--surface` | League > Odds "Every finishing place": prize places green, mid-table grey, forfeits red, darker = likelier |
 
 Things that are **not** green: your own row (purple), links (text colour with a soft underline), the active tab (white underline), deadlines (white).
 

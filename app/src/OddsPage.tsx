@@ -271,8 +271,8 @@ const PRIZE_PLACES = new Set(PRIZES.filter((p) => p.good).map((p) => p.place));
 const FORFEIT_PLACES = new Set(PRIZES.filter((p) => !p.good).map((p) => p.place));
 
 /**
- * Everyone's chance of every finishing place, shaded white to coral like
- * Opta's predicted league table. Rows run from likeliest to finish highest down.
+ * Everyone's chance of every finishing place, shaded green for prize places,
+ * grey mid-table and red for forfeits. Rows run from likeliest to finish highest down.
  */
 function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number | null; sorted: OddsRow[] }) {
   if (sorted.length === 0) return null;

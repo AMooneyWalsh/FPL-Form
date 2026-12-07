@@ -88,7 +88,6 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
       ["--series-2", "Whoever you compare with"],
       ["--series-3", "Third series"],
       ["--series-4", "Fourth series"],
-      ["--heat", "Strongest cell in a chance grid (odds)"],
     ],
   },
 ];

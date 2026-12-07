@@ -62,7 +62,6 @@
   --series-3: #1baf7a;
   --series-4: #eda100;
   --net-edge: #37003c;
-  --heat: #e34a56;
 
   /* Type scale. Six sizes and no others. Inputs are 16px so phones don't zoom in. */
   --fs-xs: 11px;
@@ -115,7 +114,6 @@
     --series-3: #199e70;
     --series-4: #c98500;
     --net-edge: #c9a3d1;
-    --heat: #e8606b;
     color-scheme: dark;
   }
 }
@@ -2474,7 +2472,7 @@ a.link {
   gap: 0.2rem;
 }
 
-/* Season odds: every finishing place, shaded white to coral like Opta's predicted table. */
+/* Season odds: every finishing place. Shaded by meaning: green prize places, grey mid-table, red forfeits. */
 .odds-heat th.num,
 .data.odds-heat td.heat {
   text-align: center;
