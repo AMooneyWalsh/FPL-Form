@@ -442,8 +442,13 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
   const headW = (text: string) => measure(pen, head)(text);
   const numW = (text: string) => measure(pen, { size, weight: 700, color: "" })(text);
   const subW = (text: string) => measure(pen, subStyle)(text);
+  // W/D/L chips, sized to the row like the site's .form.
+  const chip = size * 1.2;
+  const chipGap = 2 * SCALE;
+  const chipsW = (n: number) => (n > 0 ? n * chip + (n - 1) * chipGap : 0);
+  const cellW = (c: TableCell) => (c.form ? chipsW(c.form.length) : numW(c.text));
   const want = b.columns.map((label, j) =>
-    Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => Math.max(numW(cell(r.cells[j]).text), subW(cell(r.cells[j]).sub ?? "")))),
+    Math.max(headW(label.toUpperCase()), ...b.rows.map((r) => Math.max(cellW(cell(r.cells[j])), subW(cell(r.cells[j]).sub ?? "")))),
   );
   // Everything fits: the name column gets the spare room. Otherwise the name
   // column keeps what it needs (up to a third) and the rest share what's left,
@@ -478,10 +483,24 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
       const textTop = top + (thisH - size * LINE - (hasSub ? subH : 0)) / 2;
       const name = cell(r.cells[0]);
       line(p, name.text, x + pad, textTop, nameW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
+      if (name.sub) line(p, name.sub, x + pad, textTop + size * LINE, nameW, { ...subStyle, align: "left" });
+      // When only the name has a line under it, the other cells sit in the middle of the row.
+      const numTop = name.sub && r.cells.slice(1).every((c) => typeof c === "string" || !c.sub) ? top + (thisH - size * LINE) / 2 : textTop;
       for (let j = 1; j < b.columns.length; j++) {
         const c = cell(r.cells[j]);
+        if (c.form) {
+          const fills = { W: t.color("--good"), D: t.color("--neutral"), L: t.color("--bad") };
+          const chipTop = top + (thisH - chip) / 2;
+          c.form.forEach((res, k) => {
+            const left = rights[j] - chipsW(c.form!.length) + k * (chip + chipGap);
+            box(p, left, chipTop, chip, chip, { fill: fills[res], radius: t.size("--r-sm") });
+            const cs: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--on-color"), align: "center" };
+            line(p, res, left + chip / 2, chipTop + (chip - cs.size * LINE) / 2, chip, cs);
+          });
+          continue;
+        }
         const color = c.tone && c.tone !== "neutral" ? toneColor(t, c.tone) : r.mine ? t.color("--mine-text") : t.color("--text");
-        line(p, c.text, rights[j], textTop, widths[j], { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
+        line(p, c.text, rights[j], numTop, widths[j], { size, weight: j === strong || r.mine ? 700 : 400, color, align: "right" });
         if (c.sub) line(p, c.sub, rights[j], textTop + size * LINE, widths[j], subStyle);
       }
       h += thisH;

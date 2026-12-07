@@ -53,4 +53,4 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - Drawing needs only Canvas 2D (`roundRect` isn't used, so older iPhones are fine). Letter spacing on the small capitals is skipped on browsers without `ctx.letterSpacing`.
 
 
-A card with `wide: true` is drawn landscape, twice the usual width and only as tall as it needs, for big grids that would be unreadable squeezed onto a phone-shaped card (the finishing places grid).
+A card with `wide: true` is drawn landscape, twice the usual width and only as tall as it needs, for big grids that would be unreadable squeezed onto a phone-shaped card (the finishing places grid, and the league and form tables, which show team and manager names, form chips, W/D/L, +/-, points scored and points like the site). A table cell's `form` draws W/D/L chips; a `sub` on the name cell puts a grey line under the name and centres the rest of the row.

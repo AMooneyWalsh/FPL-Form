@@ -34,7 +34,11 @@ export function toneOf(n: number) {
   return n > 0 ? ("good" as const) : n < 0 ? ("bad" as const) : undefined;
 }
 
-/** The league table (or the form table over a few weeks) as a picture. */
+/**
+ * The league table (or the form table over a few weeks) as a wide picture,
+ * with everything the site's table shows: team and manager, form, W/D/L,
+ * difference, points scored and league points.
+ */
 export function standingsCard(
   data: LeagueData,
   rows: StandingRow[],
@@ -45,18 +49,21 @@ export function standingsCard(
   const table: TableRow[] = rows.map((r) => ({
     mine: r.entryId === myTeam,
     cells: [
-      placed(data, r.rank, r.entryId),
+      { text: `${r.rank}  ${r.teamName}`, sub: `     ${r.managerName}` },
+      { text: "", form: r.results.slice(-5) },
       String(r.won),
       String(r.drawn),
       String(r.lost),
       signed(r.pointsFor - r.pointsAgainst),
+      String(r.pointsFor),
       String(r.total),
     ],
   }));
   return sectionCard(data, {
     title: o.title,
     subtitle: o.subtitle,
-    blocks: [{ kind: "table", columns: ["Manager", "W", "D", "L", "+/-", "Pts"], rows: table }],
+    wide: true,
+    blocks: [{ kind: "table", columns: ["Team", "Form", "W", "D", "L", "+/-", "Scored", "Pts"], rows: table }],
     caption: o.caption ?? (top ? `${o.title}, ${o.subtitle.toLowerCase()}: ${who(data, top.entryId)} top on ${top.total} points.` : o.title),
     file: o.file,
   });
