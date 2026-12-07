@@ -9,7 +9,7 @@ import type { LeagueData } from "./data";
 /** A card with the league name on top, the way every section card starts. */
 export function sectionCard(
   data: LeagueData,
-  o: { title: string; subtitle?: string; tag?: ShareTag; blocks: ShareBlock[]; caption: string; file: string },
+  o: { title: string; subtitle?: string; tag?: ShareTag; blocks: ShareBlock[]; caption: string; file: string; wide?: boolean },
 ): ShareCard {
   return { kicker: data.league.league.name, ...o, file: slug(o.file) };
 }

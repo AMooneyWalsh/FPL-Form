@@ -279,9 +279,44 @@ function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number 
   const places = sorted[0].places.map((_, i) => i + 1);
   // The strongest cell gets the full colour, so the grid reads the same early and late in the season.
   const top = Math.max(...sorted.flatMap((o) => o.places));
+  const mixOf = (p: number) => (top > 0 ? Math.pow(p / top, 0.85) : 0);
+  const toneOf = (place: number) => (PRIZE_PLACES.has(place) ? "good" : FORFEIT_PLACES.has(place) ? "bad" : undefined);
+  const last = lastFinishedEvent(data.league);
   return (
     <section>
-      <h2>Every finishing place</h2>
+      <SectionHead title="Every finishing place">
+        <ShareButton
+          what="everyone's chance of every finishing place"
+          card={() =>
+            sectionCard(data, {
+              title: "Finishing places",
+              subtitle: `Everyone's chance of finishing in each place, after GW${last}`,
+              wide: true,
+              blocks: [
+                {
+                  kind: "heat",
+                  columns: places.map((n) => ({ label: ordinal(n), tone: toneOf(n) })),
+                  rowHeight: 20,
+                  big: true,
+                  rows: sorted.map((o) => ({
+                    name: who(data, o.entryId),
+                    mine: o.entryId === myTeam,
+                    cells: o.places.map((p, i) => ({
+                      text: p === 0 ? "" : pct(p),
+                      mix: mixOf(p),
+                      tone: toneOf(i + 1),
+                      tiny: p > 0 && p < 0.005,
+                    })),
+                  })),
+                  note: "Green are the prize places, red the forfeits. Darker is likelier. From 10,000 run-throughs of the rest of the season; a blank means it never happened.",
+                },
+              ],
+              caption: `Everyone's chance of every finishing place after GW${last}: ${who(data, sorted[0].entryId)} ${pct(sorted[0].places[0])} for the title.`,
+              file: `finishing-places-gw${last}`,
+            })
+          }
+        />
+      </SectionHead>
       <p className="hint">Everyone's chance of ending up in each spot. The darker, the likelier.</p>
       <ScrollTable>
         <table className="data odds-heat">
@@ -305,7 +340,7 @@ function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number 
                   <Manager id={o.entryId} data={data} />
                 </td>
                 {o.places.map((p, i) => {
-                  const mix = top > 0 ? Math.round(Math.pow(p / top, 0.85) * 100) : 0;
+                  const mix = Math.round(mixOf(p) * 100);
                   const zone = PRIZE_PLACES.has(i + 1) ? " prize" : FORFEIT_PLACES.has(i + 1) ? " forfeit" : "";
                   const cls = (p === 0 ? "heat" : p < 0.005 ? "heat tiny" : mix >= 55 ? "heat hot" : "heat") + zone;
                   return (
