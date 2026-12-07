@@ -2495,6 +2495,9 @@ a.link {
   color: var(--muted);
   font-size: var(--fs-xs);
 }
+.data.odds-heat td.heat { --heat: var(--neutral); }
+.data.odds-heat td.heat.prize { --heat: var(--good); }
+.data.odds-heat td.heat.forfeit { --heat: var(--bad); }
 .odds-heat th.prize {
   color: var(--good-text);
 }

@@ -306,7 +306,8 @@ function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number 
                 </td>
                 {o.places.map((p, i) => {
                   const mix = top > 0 ? Math.round(Math.pow(p / top, 0.85) * 100) : 0;
-                  const cls = p === 0 ? "heat" : p < 0.005 ? "heat tiny" : mix >= 55 ? "heat hot" : "heat";
+                  const zone = PRIZE_PLACES.has(i + 1) ? " prize" : FORFEIT_PLACES.has(i + 1) ? " forfeit" : "";
+                  const cls = (p === 0 ? "heat" : p < 0.005 ? "heat tiny" : mix >= 55 ? "heat hot" : "heat") + zone;
                   return (
                     <td key={i} className={cls} style={{ "--heat-mix": `${mix}%` } as CSSProperties}>
                       {p === 0 ? "" : pct(p)}
