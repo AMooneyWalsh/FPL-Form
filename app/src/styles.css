@@ -2472,6 +2472,37 @@ a.link {
   gap: 0.2rem;
 }
 
+/* Season odds: every finishing place. Shaded by meaning: green prize places, grey mid-table, red forfeits. */
+.odds-heat th.num,
+.data.odds-heat td.heat {
+  text-align: center;
+  padding: var(--sp-2) var(--sp-1);
+  min-width: 36px;
+}
+.data.odds-heat td.heat {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--heat) var(--heat-mix, 0%), var(--surface));
+  border: 1px solid var(--surface);
+}
+.data.odds-heat td.heat.hot {
+  color: var(--on-color);
+  font-weight: 600;
+}
+.data.odds-heat td.heat.tiny {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.data.odds-heat td.heat { --heat: var(--neutral); }
+.data.odds-heat td.heat.prize { --heat: var(--good); }
+.data.odds-heat td.heat.forfeit { --heat: var(--bad); }
+.odds-heat th.prize {
+  color: var(--good-text);
+}
+.odds-heat th.forfeit {
+  color: var(--bad-text);
+}
+
 /* ---- header search ---- */
 
 .masthead-tools {
