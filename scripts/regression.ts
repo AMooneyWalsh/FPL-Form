@@ -8,6 +8,8 @@ import { cancelReversals, playerJourney, Seasons, tradeLedger, tradeTimeline, tr
 import { finishedGameweeks, gameweekRecap, recapWords } from "../shared/recap";
 import { fixtureLuck, positionsByGameweek, records, streaks } from "../shared/results";
 import { scoringTable, toPointsBreakdown, type PointsBreakdown } from "../shared/scoring";
+import { expectedLuck, playerXPts, XPTS_RULES } from "../shared/expected";
+import { missedGames } from "../shared/injuries";
 import { computeStandings } from "../shared/standings";
 import type { DraftChoice, GameStatus, LeagueDetails, PlayersPayload, Trade, Transaction } from "../shared/types";
 import { trimPlayers } from "../worker/index";
@@ -33,6 +35,17 @@ const transactions = (JSON.parse(await get(`draft/league/${LEAGUE}/transactions`
 const draft = (JSON.parse(await get(`draft/${LEAGUE}/choices`)) as { choices: DraftChoice[] }).choices;
 const entries = league.league_entries.map((e) => e.entry_id);
 console.log(`League ${LEAGUE}: GW${game.current_event} (${game.current_event_finished ? "finished" : "in progress"}), ${entries.length} managers, ${trades.length} trades, ${transactions.length} transactions\n`);
+
+// Expected points use FPL's own scoring rules.
+{
+  const sc = (JSON.parse(await get("bootstrap-static")) as { settings: { scoring: Record<string, number> } }).settings.scoring;
+  const P = ["GKP", "DEF", "MID", "FWD"] as const;
+  check(
+    P.every((p) => sc[`goals_scored_${p}`] === XPTS_RULES.goal[p] && sc[`clean_sheets_${p}`] === XPTS_RULES.cleanSheet[p] && sc[`goals_conceded_${p}`] === XPTS_RULES.conceded[p]) &&
+      sc.assists === XPTS_RULES.assist && sc.long_play_limit === XPTS_RULES.longPlay && sc.concede_limit === 2,
+    "Expected points rules match FPL's scoring settings",
+  );
+}
 
 // Standings vs FPL's own table.
 const table = computeStandings(league);
@@ -87,6 +100,28 @@ for (let gw = 1; gw <= game.current_event; gw++) {
     }),
     `GW${gw}: live scoring (bonus + subs) reproduces every H2H score`,
   );
+}
+
+// Expected points: the whole league's players should land near their real total (FPL's xG is unbiased),
+// and the expected table plays the same number of games as the real one.
+{
+  const pos = (el: number) => players.find((p) => p.id === el)?.position;
+  let real = 0;
+  let exp = 0;
+  for (const b of breakdowns) {
+    for (const [id, pl] of Object.entries(b.played ?? {})) {
+      const p = pos(Number(id));
+      if (!p) continue;
+      real += Object.values(b.players[Number(id)] ?? {}).reduce((s, [, q]) => s + q, 0);
+      exp += playerXPts(p, b.players[Number(id)], pl);
+    }
+  }
+  check(Math.abs(exp - real) / real < 0.05, `Expected points for every player (${Math.round(exp)}) within 5% of real (${real})`);
+  const xl = expectedLuck(league, gws, breakdowns, pos);
+  check(xl.every((r) => r.played === r.wins + r.draws + r.losses && r.played === r.xWins + r.xDraws + r.xLosses), "Expected table plays every finished match");
+  const last = Math.max(0, ...league.matches.filter((m) => m.finished).map((m) => m.event));
+  const missed = missedGames(gws, breakdowns, players, last);
+  check(missed.absences.every((a) => a.event <= last && a.usual >= -5), `Season absences build (${missed.absences.length} missed games)`);
 }
 const seasons = new Seasons(gws);
 

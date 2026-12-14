@@ -163,7 +163,8 @@ async function serveGameweek(event: number, env: Env, ctx: ExecutionContext): Pr
  * cards...), for League > Scoring. One call to FPL; past gameweeks kept for good.
  */
 async function servePoints(event: number, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const key = `${env.LEAGUE_ID}:points:${event}`;
+  // v2: adds minutes, expected stats and the clubs that played.
+  const key = `${env.LEAGUE_ID}:points2:${event}`;
   const final = await readFinal(key, env);
   if (final) return envelope(final, false, HOUR);
 

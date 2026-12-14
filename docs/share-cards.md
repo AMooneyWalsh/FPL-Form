@@ -63,6 +63,8 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - League > Records: streaks table and all five record lists.
 - League > Odds: everyone's odds, plus prizes, forfeits and weekly punishments. The finishing places grid keeps its own wide picture.
 - Moves > Trades: the trading table, most one-sided trades and biggest turnarounds.
+- League > Luck: fixture luck next to the expected points table.
+- League > Injuries: right now next to season so far.
 
 Single-section pages (league table, form, waivers, draft views) don't need one: their section's Share already is the whole page.
 

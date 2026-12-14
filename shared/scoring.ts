@@ -29,17 +29,34 @@ export type PlayerBreakdown = Partial<Record<ScoringStat, [number, number]>>;
 export interface PointsBreakdown {
   event: number;
   players: Record<number, PlayerBreakdown>;
+  /**
+   * Everyone who played: [minutes, xG, xA, xGC] from FPL's own expected stats.
+   * Optional because older copies were saved without it.
+   */
+  played?: Record<number, [number, number, number, number]>;
+  /** Clubs (team ids) that had a match this gameweek. */
+  teams?: number[];
 }
 
 export interface RawExplainLive {
-  elements: Record<string, { explain?: [{ stat: string; value: number; points: number }[], number][] }>;
+  elements: Record<
+    string,
+    {
+      explain?: [{ stat: string; value: number; points: number }[], number][];
+      stats?: { minutes?: number; expected_goals?: number | string; expected_assists?: number | string; expected_goals_conceded?: number | string };
+    }
+  >;
+  fixtures?: { team_h: number; team_a: number }[];
 }
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const KNOWN = new Set<string>(SCORING_STATS);
 
 /** Shrinks FPL's live response to just the points each player got for each action. */
 export function toPointsBreakdown(event: number, raw: RawExplainLive): PointsBreakdown {
   const players: Record<number, PlayerBreakdown> = {};
+  const played: NonNullable<PointsBreakdown["played"]> = {};
   for (const [id, el] of Object.entries(raw.elements)) {
     const out: PlayerBreakdown = {};
     // A double gameweek has one list per match: add them together.
@@ -51,8 +68,18 @@ export function toPointsBreakdown(event: number, raw: RawExplainLive): PointsBre
       }
     }
     if (Object.keys(out).length > 0) players[Number(id)] = out;
+    const st = el.stats;
+    if (st && (st.minutes ?? 0) > 0) {
+      played[Number(id)] = [
+        st.minutes ?? 0,
+        round2(Number(st.expected_goals ?? 0)),
+        round2(Number(st.expected_assists ?? 0)),
+        round2(Number(st.expected_goals_conceded ?? 0)),
+      ];
+    }
   }
-  return { event, players };
+  const teams = [...new Set((raw.fixtures ?? []).flatMap((f) => [f.team_h, f.team_a]))].sort((a, b) => a - b);
+  return { event, players, played, teams };
 }
 
 export interface ScoringRow {
