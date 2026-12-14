@@ -16,7 +16,7 @@ Check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|bor
 
 | Meaning | Tokens | Used for |
 |---|---|---|
-| Surfaces | `--bg`, `--surface`, `--text`, `--muted`, `--line` | Page, cards, text, hints, borders |
+| Surfaces | `--bg`, `--surface`, `--text`, `--muted`, `--line`, `--scrim` | Page, cards, text, hints, borders; `--scrim` dims the page behind the side menu |
 | Brand | `--brand`, `--brand-text`, `--on-brand-subtle`, `--on-brand-line` | The purple header and tabs only |
 | Selected | `--active-bg`, `--active-text` | The selected chip in a menu or filter |
 | **You** | `--mine`, `--mine-edge`, `--mine-text`, `--on-mine-edge` | Your row, card, name or pill. Always purple. |
@@ -62,6 +62,7 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 | Piece | What it's for |
 |---|---|
 | `SubNav` | The sticky chip menu under the tabs. One per tab. |
+| `MenuButton` (`SiteMenu.tsx`) | The ☰ in the header: every page grouped by tab, each with a one-line `hint`. Tabs and menu both read `SITE`, so a new section only needs adding to its tab's `*_VIEWS` list with a hint. |
 | `SectionHead` | A section title (`h2`) with its controls on the right (Show filter, picker, Live tag). |
 | `Explainer` | "How this works": anything longer than one line of hint goes in here, folded away. Numbers first, explanation on request. |
 | `FoldSection` | A titled group that folds away with a count, e.g. "Gameweek 5 · 12 battles". Newest open, older folded. |

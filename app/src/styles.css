@@ -44,6 +44,9 @@
   --on-color: #ffffff;
   --ink: #1c1523;
 
+  /* Dims the page behind a side menu */
+  --scrim: rgba(28, 21, 35, 0.45);
+
   /* Football specifics */
   --bonus: #7c4dcc;
   --yellow-card: #f5c518;
@@ -114,6 +117,7 @@
     --series-3: #199e70;
     --series-4: #c98500;
     --net-edge: #c9a3d1;
+    --scrim: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
 }
@@ -3701,4 +3705,85 @@ button.link.share-close {
 /* League > Injuries: player names in a row, each with its flag. */
 .injury-list {
   white-space: nowrap;
+}
+
+/* The side menu (☰): every page with a line on what it's for. Slides over from the right. */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--scrim);
+}
+
+.menu-sheet {
+  width: min(360px, 88vw);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--sp-3) var(--sp-4) var(--sp-5);
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.menu-head h2 {
+  margin: 0;
+}
+
+button.link.menu-close {
+  width: auto;
+  min-height: 32px;
+  color: var(--muted);
+}
+
+.menu-group h3 {
+  margin: var(--sp-4) 0 var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.menu-item {
+  display: block;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Where you are now: the "selected" colour as a bar on the left, like a chosen chip. */
+.menu-item.current {
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--active-bg);
+  font-weight: 600;
+}
+
+.menu-label {
+  display: block;
+  font-weight: 600;
+}
+
+.menu-hint {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.menu-foot {
+  margin-top: var(--sp-4);
+}
+
+/* Live > Bonus: "Show all players' BPS" under a match's bonus table. */
+button.link.lv-bonus-all {
+  padding: var(--sp-2) 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }

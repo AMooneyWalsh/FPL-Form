@@ -35,6 +35,7 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
       ["--text", "Main text"],
       ["--muted", "Secondary text, hints"],
       ["--line", "Borders and dividers"],
+      ["--scrim", "Dims the page behind the side menu"],
     ],
   },
   {

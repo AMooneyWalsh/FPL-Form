@@ -37,9 +37,9 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `outcome` | A small table: Top 3 / Mid table / Bottom 4 across, one row per bar (title, numbers, green/grey/red bar), the `main` row bigger, optional footnote (up to 3 lines). | Season tracker |
 | `heat` | A shaded grid: names down the left, one tinted cell per column. Each cell has a `tone` (green / red / grey when none) and a `mix` from 0 (card colour) to 1 (full colour); strong cells get white bold text, `tiny` ones grey. Column labels take their tone's text colour. `rowHeight`, `big` and an optional `note`. | Odds > Every finishing place |
 
-| `boards` | Leaderboard cards in a grid (`columns` across) under group headings: title, hint, then name, bar (`fill` 0 to 1, green, purple for you) and number per row. Groups flow left to right and wrap when they don't fit. Names get the width the longest needs. | League > Scoring whole-tab picture |
+| `boards` | Leaderboard cards in a grid (`columns` across) under group headings: title, hint, then name, bar (`fill` 0 to 1, green, purple for you) and number per row. Groups flow left to right and wrap when they don't fit. Names get the width the longest needs. | Stats > Scoring whole-tab picture |
 | `columns` | Stacks of blocks side by side (`weights` for unequal widths), for whole-page pictures on wide cards. A table needs about half the card for five columns. | "Share this page" pictures |
-| `pills` | One card of labelled rows of pills ("Ben -9"), numbers in the block's tone, yours purple. | League > Scoring, points thrown away |
+| `pills` | One card of labelled rows of pills ("Ben -9"), numbers in the block's tone, yours purple. | Stats > Scoring, points thrown away |
 
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
 
@@ -59,12 +59,12 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 
 **"Share this page"** (`PageShare` in `ShareButton.tsx`, top right above the first section) draws everything on a page as one wide picture. The owner asked for it after the Scoring one, "wherever makes sense": pages made of several sections that tell one story.
 
-- League > Scoring (`wholeCard` in `ScoringView.tsx`): all twelve leaderboards in full (Attack and Overall, then Defence, then By position) and the points thrown away, about 2160 × 5900. Styled on stats-site screenshots the owner liked.
-- League > Records: streaks table and all five record lists.
+- Stats > Scoring (`wholeCard` in `ScoringView.tsx`): all twelve leaderboards in full (Attack and Overall, then Defence, then By position) and the points thrown away, about 2160 × 5900. Styled on stats-site screenshots the owner liked.
+- Stats > Records: streaks table and all five record lists.
 - League > Odds: everyone's odds, plus prizes, forfeits and weekly punishments. The finishing places grid keeps its own wide picture.
 - Moves > Trades: the trading table, most one-sided trades and biggest turnarounds.
-- League > Luck: fixture luck next to the expected points table.
-- League > Injuries: right now next to season so far.
+- Stats > Luck: fixture luck next to the expected points table.
+- Stats > Injuries: right now next to season so far.
 
 Single-section pages (league table, form, waivers, draft views) don't need one: their section's Share already is the whole page.
 

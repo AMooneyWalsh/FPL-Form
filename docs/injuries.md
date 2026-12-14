@@ -1,4 +1,4 @@
-# Injury impact (League > Injuries)
+# Injury impact (Stats > Injuries)
 
 Owner's request (14 Dec 2026); they chose both views.
 

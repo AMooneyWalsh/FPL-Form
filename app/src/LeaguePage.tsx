@@ -15,8 +15,6 @@ import { OddsView } from "./OddsPage";
 import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
-import { ScoringView } from "./ScoringView";
-import { InjuriesView } from "./InjuriesView";
 import { ExpectedLuck, expectedLuckBlock, useExpectedLuck } from "./ExpectedLuck";
 import { PageShare, ShareButton } from "./ShareButton";
 import type { ShareBlock, TableBlock } from "../../shared/share";
@@ -24,16 +22,12 @@ import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./sh
 import { StandingsTable } from "./StandingsTable";
 
 export const LEAGUE_VIEWS = [
-  { id: "table", label: "Table" },
-  { id: "power", label: "Power" },
-  { id: "recap", label: "Recap" },
-  { id: "form", label: "Form" },
-  { id: "luck", label: "Luck" },
-  { id: "h2h", label: "Head to head" },
-  { id: "records", label: "Records" },
-  { id: "scoring", label: "Scoring" },
-  { id: "injuries", label: "Injuries" },
-  { id: "odds", label: "Odds" },
+  { id: "table", label: "Table", hint: "Standings, and everyone's position week by week" },
+  { id: "power", label: "Power", hint: "Who's actually strongest right now" },
+  { id: "recap", label: "Recap", hint: "What happened in any gameweek" },
+  { id: "form", label: "Form", hint: "The table over the last few weeks" },
+  { id: "h2h", label: "Head to head", hint: "Any two managers, every meeting and trade" },
+  { id: "odds", label: "Odds", hint: "Everyone's chances of each prize and forfeit" },
 ] as const;
 export type LeagueView = (typeof LEAGUE_VIEWS)[number]["id"];
 
@@ -45,11 +39,7 @@ export function LeaguePage({ data, myTeam, view }: { data: LeagueData; myTeam: n
       {view === "power" && <PowerView data={data} myTeam={myTeam} />}
       {view === "recap" && <RecapView data={data} myTeam={myTeam} />}
       {view === "form" && <FormView data={data} myTeam={myTeam} />}
-      {view === "luck" && <LuckView data={data} myTeam={myTeam} />}
       {view === "h2h" && <RivalryView data={data} myTeam={myTeam} />}
-      {view === "records" && <RecordsView data={data} myTeam={myTeam} />}
-      {view === "scoring" && <ScoringView data={data} myTeam={myTeam} />}
-      {view === "injuries" && <InjuriesView data={data} myTeam={myTeam} />}
       {view === "odds" && <OddsView data={data} myTeam={myTeam} />}
     </>
   );
@@ -202,7 +192,7 @@ function FormView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
 
 // ---------------------------------------------------------------- luck
 
-function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
+export function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const { last, span, setSpan, from } = useRange(data);
   const rows = useMemo(() => fixtureLuck(data.league, from, last), [data, from, last]);
   const [who, setWho] = useState<number | null>(null);
@@ -354,7 +344,7 @@ function WeekStrip({ row }: { row: LuckRow }) {
 
 // ---------------------------------------------------------------- records
 
-function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
+export function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const st = useMemo(() => streaks(data.league), [data]);
   const rec = useMemo(() => records(data.league), [data]);
   const order = useMemo(() => computeStandings(data.league).map((r) => r.entryId), [data]);
