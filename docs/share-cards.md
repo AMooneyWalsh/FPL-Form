@@ -37,6 +37,9 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `outcome` | A small table: Top 3 / Mid table / Bottom 4 across, one row per bar (title, numbers, green/grey/red bar), the `main` row bigger, optional footnote (up to 3 lines). | Season tracker |
 | `heat` | A shaded grid: names down the left, one tinted cell per column. Each cell has a `tone` (green / red / grey when none) and a `mix` from 0 (card colour) to 1 (full colour); strong cells get white bold text, `tiny` ones grey. Column labels take their tone's text colour. `rowHeight`, `big` and an optional `note`. | Odds > Every finishing place |
 
+| `boards` | Leaderboard cards in a grid (`columns` across) under group headings: title, hint, then name, bar (`fill` 0 to 1, green, purple for you) and number per row. Groups flow left to right and wrap when they don't fit. Names get the width the longest needs. | League > Scoring whole-tab picture |
+| `pills` | One card of labelled rows of pills ("Ben -9"), numbers in the block's tone, yours purple. | League > Scoring, points thrown away |
+
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
 
 ## Adding a new card (e.g. the weekly recap)
@@ -52,5 +55,7 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - Some apps on iPhone have been known to drop the caption text when a picture is shared with it. The picture always goes; the caption is a bonus.
 - Drawing needs only Canvas 2D (`roundRect` isn't used, so older iPhones are fine). Letter spacing on the small capitals is skipped on browsers without `ctx.letterSpacing`.
 
+
+League > Scoring has a Share button for the whole tab (`wholeCard` in `ScoringView.tsx`): a wide picture of all eight leaderboards in full (Attack and Overall on the first row, Defence on the second) and the points thrown away, about 2160 × 4500. The owner asked for it to look like the stats site screenshots they liked.
 
 A card with `wide: true` is drawn landscape, twice the usual width and only as tall as it needs, for big grids that would be unreadable squeezed onto a phone-shaped card (the finishing places grid, and the league and form tables, which show team and manager names, form chips, W/D/L, +/-, points scored and points like the site). A table cell's `form` draws W/D/L chips; a `sub` on the name cell puts a grey line under the name and centres the rest of the row.
