@@ -3787,3 +3787,12 @@ button.link.lv-bonus-all {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+
+/* Phone size / Full data, above the share preview. */
+.chips.share-size {
+  margin-bottom: var(--sp-2);
+}
+
+.share-size-hint {
+  margin: 0 0 var(--sp-2);
+}

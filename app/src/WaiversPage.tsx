@@ -1,3 +1,4 @@
+import type { ShareBlock } from "../../shared/share";
 import { useEffect, useMemo, useState } from "react";
 import { countdown, nextDeadline } from "../../shared/deadlines";
 import { waiverBattles, waiverRecord, type WaiverBattle } from "../../shared/moves";
@@ -34,6 +35,42 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
     return () => window.clearTimeout(timer);
   }, [target, setWho]);
 
+  /** Full adds free agent pick-ups and the top 10 signings rather than 3. */
+  const waiverCard = (full: boolean) => {
+    const name = (id: number) => data.labels.get(id) ?? "Someone";
+    const player = (id: number) => data.players.get(id)?.name ?? "Someone";
+    const best = [...signings].sort((a, b) => b.points - a.points).slice(0, full ? 10 : 3);
+    const table: ShareBlock = {
+      kind: "table",
+      columns: full ? ["Manager", "Won", "Lost out", "Free agents", "Pts"] : ["Manager", "Won", "Lost out", "Pts"],
+      rows: record.map((r) => ({
+        mine: r.entryId === myTeam,
+        cells: [name(r.entryId), `${r.won}/${r.claims}`, String(r.outbid), ...(full ? [String(r.freeAgents)] : []), String(r.pickupPoints)],
+      })),
+      note: "Won: claims won out of claims made. Pts: what everyone they signed has scored in their starting XI.",
+    };
+    const signed: ShareBlock[] = best.length
+      ? [
+          {
+            kind: "lines",
+            title: "Best free agent signings",
+            rows: linesRows(
+              best.map((f) => ({ id: f.entryId, label: `${player(f.elementIn)} (${name(f.entryId)}, GW${f.event})`, value: `${f.points} pts` })),
+              myTeam,
+            ),
+          },
+        ]
+      : [];
+    return sectionCard(data, {
+      title: "Waiver record",
+      subtitle: `After GW${lastFinishedEvent(data.league)}`,
+      wide: full,
+      blocks: full ? [{ kind: "columns", columns: [[table], signed] }] : [table, ...signed],
+      caption: `Waiver record: ${name(record[0].entryId)} top on ${record[0].pickupPoints} pick-up points.`,
+      file: full ? "waiver-record-full" : "waiver-record",
+    });
+  };
+
   return (
     <>
       <WaiverOrder data={data} myTeam={myTeam} />
@@ -42,40 +79,8 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
         <SectionHead title="Waiver record">
           <ShareButton
             what="the waiver record"
-            card={() => {
-              const name = (id: number) => data.labels.get(id) ?? "Someone";
-              const player = (id: number) => data.players.get(id)?.name ?? "Someone";
-              const best = [...signings].sort((a, b) => b.points - a.points).slice(0, 3);
-              return sectionCard(data, {
-                title: "Waiver record",
-                subtitle: `After GW${lastFinishedEvent(data.league)}`,
-                blocks: [
-                  {
-                    kind: "table",
-                    columns: ["Manager", "Won", "Lost out", "Pts"],
-                    rows: record.map((r) => ({
-                      mine: r.entryId === myTeam,
-                      cells: [name(r.entryId), `${r.won}/${r.claims}`, String(r.outbid), String(r.pickupPoints)],
-                    })),
-                    note: "Won: claims won out of claims made. Pts: what everyone they signed has scored in their starting XI.",
-                  },
-                  ...(best.length
-                    ? [
-                        {
-                          kind: "lines" as const,
-                          title: "Best free agent signings",
-                          rows: linesRows(
-                            best.map((f) => ({ id: f.entryId, label: `${player(f.elementIn)} (${name(f.entryId)}, GW${f.event})`, value: `${f.points} pts` })),
-                            myTeam,
-                          ),
-                        },
-                      ]
-                    : []),
-                ],
-                caption: `Waiver record: ${name(record[0].entryId)} top on ${record[0].pickupPoints} pick-up points.`,
-                file: "waiver-record",
-              });
-            }}
+            card={() => waiverCard(false)}
+            full={() => waiverCard(true)}
           />
         </SectionHead>
         <p className="hint">

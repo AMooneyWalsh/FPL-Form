@@ -348,7 +348,9 @@ function row(pen: Pen, r: ShareRow, x: number, y: number, w: number): number {
   };
   const valueW = r.value ? measure(pen, valueStyle)(r.value) + t.size("--sp-2") : 0;
   if (r.mine) mineBar(pen, x, y, w, h);
-  line(pen, r.label, x, y + pad, w - valueW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color("--text") });
+  // A neutral row with no number is a small heading ("Bench"), so it's quieter.
+  const quiet = r.tone === "neutral" && !r.value;
+  line(pen, r.label, x, y + pad, w - valueW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color(quiet ? "--muted" : "--text") });
   if (r.value) line(pen, r.value, x + w, y + pad, w, valueStyle);
   return h;
 }
@@ -467,7 +469,10 @@ function table(pen: Pen, b: TableBlock, x: number, y: number, w: number): number
   const others = want.slice(1).reduce((sum, v) => sum + v, 0);
   const nameKeep = Math.min(want[0], room / 3);
   const squeeze = others + nameKeep > room ? (room - nameKeep) / others : 1;
-  const widths = want.map((v, j) => (j === 0 ? 0 : Math.max(headW(b.columns[j].toUpperCase()), v * squeeze)));
+  const floored = want.map((v, j) => (j === 0 ? 0 : Math.max(headW(b.columns[j].toUpperCase()), v * squeeze)));
+  // Many columns with long labels can still crowd the names out: then everything shrinks to fit.
+  const used = floored.reduce((sum, v) => sum + v, 0);
+  const widths = used > room - nameKeep ? floored.map((v) => (v * (room - nameKeep)) / used) : floored;
   const rights: number[] = [];
   let edge = x + pad + inner;
   for (let j = b.columns.length - 1; j >= 1; j--) {

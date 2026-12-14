@@ -53,6 +53,7 @@ export function RecapView({ data, myTeam }: { data: LeagueData; myTeam: number |
           <ShareButton
             what={`the gameweek ${event} recap`}
             card={() => recapCard(event, facts.matches, words, shareNames(data))}
+            full={() => recapCard(event, facts.matches, words, shareNames(data), true)}
           />
         </div>
       </section>

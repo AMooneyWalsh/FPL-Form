@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { rankBy, scoringTable, type Position, type ScoringRow, type ScoringStat } from "../../shared/scoring";
-import type { Board as ShareBoard } from "../../shared/share";
+import type { Board as ShareBoard, ShareBlock, TableRow } from "../../shared/share";
 import { Explainer, Manager, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { usePointsBreakdowns } from "./points";
@@ -101,7 +101,7 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
   const upTo = data.inProgress ? `to GW${data.seasons.lastEvent} so far` : `to GW${data.seasons.lastEvent}`;
   return (
     <>
-      <PageShare what="every scoring leaderboard" card={() => wholeCard(data, rows, myTeam, upTo)} />
+      <PageShare what="every scoring leaderboard" card={() => pagePhoneCard(data, rows, myTeam, upTo)} full={() => wholeCard(data, rows, myTeam, upTo)} />
       <section>
         <SectionHead title="Points by action" />
         <p className="hint">Where everyone's points came from this season, {upTo}.</p>
@@ -116,7 +116,9 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
       {GROUPS.map((g) => (
         <section key={g.title}>
           <SectionHead title={g.title}>
-            <ShareButton what={`the ${g.title.toLowerCase()} leaderboards`} card={() => groupCard(data, rows, myTeam, g, upTo)} />
+            <ShareButton what={`the ${g.title.toLowerCase()} leaderboards`} card={() => groupCard(data, rows, myTeam, g, upTo)}
+              full={() => wholeCard(data, rows, myTeam, upTo, g)}
+            />
           </SectionHead>
           <div className="two-col">
             {g.boards.map((b) => (
@@ -127,7 +129,9 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
       ))}
       <section>
         <SectionHead title="Points thrown away">
-          <ShareButton what="the points thrown away" card={() => lossesCard(data, rows, myTeam, upTo)} />
+          <ShareButton what="the points thrown away" card={() => lossesCard(data, rows, myTeam, upTo)}
+            full={() => lossesFullCard(data, rows, myTeam, upTo)}
+          />
         </SectionHead>
         <p className="hint">Minus points from goals conceded and discipline, worst first.</p>
         <div className="card">
@@ -200,8 +204,11 @@ function Leaderboard({ board, rows, data, myTeam }: { board: Board; rows: Scorin
   );
 }
 
-/** The whole tab as one wide picture: every leaderboard in full, then the points thrown away. */
-function wholeCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, upTo: string) {
+/**
+ * The whole tab as one wide picture: every leaderboard in full, then the points
+ * thrown away. Given a group, just that group's boards in full.
+ */
+function wholeCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, upTo: string, only?: (typeof GROUPS)[number]) {
   const board = (b: Board): ShareBoard => {
     const ranked = rank(rows, b.get);
     const max = Math.max(1, ...ranked.map(b.get));
@@ -219,23 +226,24 @@ function wholeCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, 
   // Attack and Overall share the first row, so the four-board groups get a row each.
   const order = ["Attack", "Overall", "Defence", "By position"].map((t) => GROUPS.find((g) => g.title === t)!);
   const goals = rankBy(rows, "goals_scored")[0];
+  if (only) {
+    const leader = rank(rows, only.boards[0].get)[0];
+    return sectionCard(data, {
+      title: only.title === "By position" ? "Points by position" : `Points by action: ${only.title.toLowerCase()}`,
+      subtitle: `Every manager, this season, ${upTo}`,
+      wide: true,
+      blocks: [{ kind: "boards", columns: only.boards.length, groups: [{ title: only.title, boards: only.boards.map(board) }] }],
+      caption: leader ? `${only.boards[0].title}: ${who(data, leader.entryId)} with ${only.boards[0].get(leader)} points.` : only.title,
+      file: `scoring-${only.title}-full`,
+    });
+  }
   return sectionCard(data, {
     title: "Top managers by action",
     subtitle: `Where everyone's points came from this season, ${upTo}`,
     wide: true,
     blocks: [
       { kind: "boards", columns: 4, groups: order.map((g) => ({ title: g.title, boards: g.boards.map(board) })) },
-      {
-        kind: "pills",
-        title: "Points thrown away",
-        tone: "bad",
-        rows: LOSSES.map((l) => ({
-          label: l.title,
-          pills: rankBy(rows, l.stat)
-            .filter((r) => r.stats[l.stat].points < 0)
-            .map((r) => ({ label: who(data, r.entryId), value: String(r.stats[l.stat].points), mine: r.entryId === myTeam })),
-        })).filter((r) => r.pills.length > 0),
-      },
+      lossesPills(data, rows, myTeam),
     ],
     caption: goals
       ? `Points by action this season: ${who(data, goals.entryId)} top for goals with ${goals.stats.goals_scored.points} points.`
@@ -282,5 +290,71 @@ function lossesCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null,
     })).filter((b) => b.rows.length > 0),
     caption: "Points thrown away this season.",
     file: "scoring-thrown-away",
+  });
+}
+
+/** Every minus point, as rows of pills. */
+function lossesPills(data: LeagueData, rows: ScoringRow[], myTeam: number | null): ShareBlock {
+  return {
+    kind: "pills",
+    title: "Points thrown away",
+    tone: "bad",
+    rows: LOSSES.map((l) => ({
+      label: l.title,
+      pills: rankBy(rows, l.stat)
+        .filter((r) => r.stats[l.stat].points < 0)
+        .map((r) => ({ label: who(data, r.entryId), value: String(r.stats[l.stat].points), mine: r.entryId === myTeam })),
+    })).filter((r) => r.pills.length > 0),
+  };
+}
+
+function lossesFullCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, upTo: string) {
+  return sectionCard(data, {
+    title: "Where points were thrown away",
+    subtitle: `Every manager, this season, ${upTo}`,
+    wide: true,
+    blocks: [{ ...lossesPills(data, rows, myTeam), title: undefined } as ShareBlock],
+    caption: "Points thrown away this season.",
+    file: "scoring-thrown-away-full",
+  });
+}
+
+/**
+ * The whole tab on a phone-shaped card: one row per board with the leader and
+ * points, the next two under the name. Then the same for the points thrown away.
+ */
+function pagePhoneCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, upTo: string) {
+  const goals = rankBy(rows, "goals_scored")[0];
+  const row = (title: string, ranked: { id: number; n: number }[], tone?: "bad"): TableRow | null => {
+    const shown = ranked.filter((r) => r.n !== 0).slice(0, 3);
+    if (shown.length === 0) return null;
+    const [first, ...next] = shown;
+    return {
+      mine: first.id === myTeam,
+      cells: [
+        { text: title, sub: next.length ? `then ${next.map((r) => `${who(data, r.id)} ${r.n}`).join(", ")}` : undefined },
+        who(data, first.id),
+        { text: String(first.n), tone },
+      ],
+    };
+  };
+  const boards = GROUPS.flatMap((g) => g.boards).map((b) =>
+    row(b.shortTitle ?? b.title, rank(rows, b.get).map((r) => ({ id: r.entryId, n: b.get(r) }))),
+  );
+  const losses = LOSSES.map((l) =>
+    row(l.title, rankBy(rows, l.stat).map((r) => ({ id: r.entryId, n: r.stats[l.stat].points })), "bad"),
+  );
+  const ok = (r: TableRow | null): r is TableRow => r !== null;
+  return sectionCard(data, {
+    title: "Points by action",
+    subtitle: `Top of every board, ${upTo}`,
+    blocks: [
+      { kind: "table", title: "Most points from", columns: ["", "Top", "Pts"], rows: boards.filter(ok) },
+      { kind: "table", title: "Most points thrown away", columns: ["", "Worst", "Pts"], rows: losses.filter(ok) },
+    ],
+    caption: goals
+      ? `Points by action this season: ${who(data, goals.entryId)} top for goals with ${goals.stats.goals_scored.points} points.`
+      : "Points by action this season.",
+    file: "scoring-phone",
   });
 }

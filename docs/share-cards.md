@@ -23,6 +23,15 @@ Section cards (tables and leaderboards) are built where their numbers already ar
 
 The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it reuses that page's season summary and `rankOf` league ranks, so the picture says exactly what the page says.
 
+## Phone size and Full data (14 Dec)
+
+The owner asked for a choice on every Share button: the phone-friendly picture, or one with all the data. `ShareButton` (and `PageShare`) take `card` (phone size) and an optional `full`. When `full` is given, the preview has a "Phone size / Full data" switch above the picture; the last choice is remembered in localStorage (`share-size`). Both builders are captured at the tap, so a live page updating underneath doesn't redraw the picture.
+
+- Phone size: a 1080-wide portrait card, the few columns that matter, top 3 to 5 in lists, `columns` blocks stacked (`stacked()` in `shareCards.ts`).
+- Full data: usually `wide: true`, every column the page shows, every row or a top 10, lists side by side. The league and form tables' old wide pictures are now their full versions; `standingsPhoneCard` is the phone one. A match's full card lists every player, with a "Bench" line before those who didn't count. The finishing places grid's phone version groups places (1st, 2nd, 3rd, Mid, Bottom 4).
+- No `full` (no switch) where the picture already shows everything: streaks, a single trade, the redraft round, manager and season tracker cards.
+- The table renderer now shrinks every column, labels included, if many long labels would otherwise squeeze the name column out.
+
 ## Blocks
 
 | Block | What it draws | Used by |

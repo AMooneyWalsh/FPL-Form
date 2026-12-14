@@ -15,10 +15,10 @@ import { OddsView } from "./OddsPage";
 import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
-import { ExpectedLuck, expectedLuckBlock, useExpectedLuck } from "./ExpectedLuck";
+import { ExpectedLuck, expectedLuckBlock, expectedLuckFullBlock, useExpectedLuck } from "./ExpectedLuck";
 import { PageShare, ShareButton } from "./ShareButton";
 import type { ShareBlock, TableBlock } from "../../shared/share";
-import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./shareCards";
+import { linesRows, sectionCard, signed, standingsCard, standingsPhoneCard, toneOf, who } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
 export const LEAGUE_VIEWS = [
@@ -58,7 +58,8 @@ function TableView({ data, myTeam }: { data: LeagueData; myTeam: number | null }
           {last > 0 && (
             <ShareButton
               what="the league table"
-              card={() => standingsCard(data, standings, myTeam, { title: "League table", subtitle: `After GW${last}`, file: `table-gw${last}` })}
+              card={() => standingsPhoneCard(data, standings, myTeam, { title: "League table", subtitle: `After GW${last}`, file: `table-gw${last}` })}
+              full={() => standingsCard(data, standings, myTeam, { title: "League table", subtitle: `After GW${last}`, file: `table-gw${last}-full` })}
             />
           )}
         </SectionHead>
@@ -172,10 +173,17 @@ function FormView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
           <ShareButton
             what="the form table"
             card={() =>
-              standingsCard(data, rows, myTeam, {
+              standingsPhoneCard(data, rows, myTeam, {
                 title: "Form table",
                 subtitle: from === last ? `GW${last} only` : `GW${from} to GW${last}`,
                 file: `form-gw${from}-${last}`,
+              })
+            }
+            full={() =>
+              standingsCard(data, rows, myTeam, {
+                title: "Form table",
+                subtitle: from === last ? `GW${last} only` : `GW${from} to GW${last}`,
+                file: `form-gw${from}-${last}-full`,
               })
             }
           />
@@ -214,6 +222,28 @@ export function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | 
       })),
     note: "Exp W: weeks they beat the league's middle score. Luck is wins minus that.",
   });
+  const fixtureFullTable = (): TableBlock => ({
+    kind: "table",
+    title: "Fixture luck",
+    columns: ["Manager", "Played", "Exp W", "W-D-L", "Luck", "Scored", "Against"],
+    strong: 4,
+    rows: [...rows]
+      .sort((a, b) => b.luck - a.luck)
+      .map((r) => ({
+        mine: r.entryId === myTeam,
+        cells: [
+          data.labels.get(r.entryId) ?? "Someone",
+          String(r.played),
+          String(r.expectedWins),
+          `${r.wins}-${r.draws}-${r.losses}`,
+          { text: signed(r.luck), tone: toneOf(r.luck) },
+          String(r.pointsFor),
+          String(r.pointsAgainst),
+        ],
+      })),
+    note: "Exp W: weeks they beat the league's middle score. Luck is wins minus that. Against: points scored against them.",
+  });
+  const luckCaption = () => `Luck: ${names(best)} the jammiest on fixtures (${signed(best)}).`;
   if (rows.every((r) => r.played === 0)) {
     return <p className="notice">No results yet. Fixture luck starts after gameweek 1.</p>;
   }
@@ -226,18 +256,25 @@ export function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | 
           sectionCard(data, {
             title: "Luck",
             subtitle: range,
+            blocks: [
+              fixtureTable(),
+              ...(Array.isArray(xRows) ? [{ ...expectedLuckBlock(data, xRows, myTeam), title: "Expected points table" } as ShareBlock] : []),
+            ],
+            caption: luckCaption(),
+            file: `luck-all-gw${from}-${last}`,
+          })
+        }
+        full={() =>
+          sectionCard(data, {
+            title: "Luck",
+            subtitle: range,
             wide: true,
             blocks: [
-              {
-                kind: "columns",
-                columns: [
-                  [fixtureTable()],
-                  Array.isArray(xRows) ? [{ ...expectedLuckBlock(data, xRows, myTeam), title: "Expected points table" } as ShareBlock] : [],
-                ],
-              },
+              fixtureFullTable(),
+              ...(Array.isArray(xRows) ? [{ ...expectedLuckFullBlock(data, xRows, myTeam), title: "Expected points table" } as ShareBlock] : []),
             ],
-            caption: `Luck: ${names(best)} the jammiest on fixtures (${signed(best)}).`,
-            file: `luck-all-gw${from}-${last}`,
+            caption: luckCaption(),
+            file: `luck-all-gw${from}-${last}-full`,
           })
         }
       />
@@ -252,6 +289,16 @@ export function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | 
                 blocks: [{ ...fixtureTable(), title: undefined }],
                 caption: `Fixture luck: ${names(best)} the jammiest (${signed(best)}), ${names(worst)} the most robbed (${worst}).`,
                 file: `luck-gw${from}-${last}`,
+              })
+            }
+            full={() =>
+              sectionCard(data, {
+                title: "Fixture luck",
+                subtitle: range,
+                wide: true,
+                blocks: [{ ...fixtureFullTable(), title: undefined }],
+                caption: `Fixture luck: ${names(best)} the jammiest (${signed(best)}), ${names(worst)} the most robbed (${worst}).`,
+                file: `luck-gw${from}-${last}-full`,
               })
             }
           />
@@ -394,8 +441,19 @@ export function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number
       {last > 0 && (
         <PageShare
           what="the streaks and records"
-          card={() => {
-            const lines = recordLines(5);
+          card={() =>
+            sectionCard(data, {
+              title: "Streaks and records",
+              subtitle: `This season, to GW${last}`,
+              blocks: [streaksTable, ...recordLines(3)],
+              caption: rec.highest[0]
+                ? `Streaks and records: highest score ${rec.highest[0].score} by ${who(data, rec.highest[0].entryId)} in GW${rec.highest[0].event}.`
+                : "Streaks and records.",
+              file: `records-phone-gw${last}`,
+            })
+          }
+          full={() => {
+            const lines = recordLines(10);
             return sectionCard(data, {
               title: "Streaks and records",
               subtitle: `This season, to GW${last}`,
@@ -482,6 +540,17 @@ export function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number
                   file: `records-gw${last}`,
                 })
               }
+              full={() => {
+                const lines = recordLines(10);
+                return sectionCard(data, {
+                  title: "Records",
+                  subtitle: `The top 10 of each, this season, to GW${last}`,
+                  wide: true,
+                  blocks: [{ kind: "columns", columns: [[lines[0], lines[1], lines[2]], [lines[3], lines[4]]] }],
+                  caption: `League records: highest score ${rec.highest[0].score} by ${who(data, rec.highest[0].entryId)} in GW${rec.highest[0].event}.`,
+                  file: `records-gw${last}-full`,
+                });
+              }}
             />
           )}
         </SectionHead>

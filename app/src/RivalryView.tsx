@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { rivalry, rivalryContext, type Rivalry, type TapeKey, type TapeRow } from "../../shared/rivalry";
-import type { ShareCard } from "../../shared/share";
+import type { ShareBlock, ShareCard } from "../../shared/share";
 import { hashParams, Manager, ManagerSelect, PlayerName, replaceHashParams, ScrollTable, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { ordinal } from "./format";
@@ -60,7 +60,7 @@ export function RivalryView({ data, myTeam }: { data: LeagueData; myTeam: number
     <>
       <section>
         <SectionHead title="Head to head">
-          <ShareButton what={`${A} v ${B}`} card={() => rivalryCard(r, data, A, B)} />
+          <ShareButton what={`${A} v ${B}`} card={() => rivalryCard(r, data, A, B)} full={() => rivalryCard(r, data, A, B, true)} />
         </SectionHead>
         <div className="h2h-pickers">
           <ManagerSelect data={data} value={first} onChange={(a) => setPick({ a, b: pick.b })} label="First manager" />
@@ -115,7 +115,8 @@ function defaultOpponent(data: LeagueData, me: number): number | undefined {
 }
 
 /** The pair as a picture: their head to head record, then the tale of the tape. */
-function rivalryCard(r: Rivalry, data: LeagueData, A: string, B: string): ShareCard {
+/** Full adds every meeting, with the tape and the meetings side by side on a wide card. */
+function rivalryCard(r: Rivalry, data: LeagueData, A: string, B: string, full = false): ShareCard {
   const h = r.meetings;
   const aLines = r.tape.filter((t) => t.leader === r.a).length;
   const bLines = r.tape.filter((t) => t.leader === r.b).length;
@@ -136,7 +137,7 @@ function rivalryCard(r: Rivalry, data: LeagueData, A: string, B: string): ShareC
             ? "They haven't played each other yet."
             : `${h.aWins > h.bWins ? `${A} leads` : h.bWins > h.aWins ? `${B} leads` : "Level"} after ${h.matches.length} ${h.matches.length === 1 ? "meeting" : "meetings"}${h.draws ? `, ${h.draws} drawn` : ""}. Points ${h.aPoints}–${h.bPoints}.`,
       },
-      {
+      ...meetingsBeside(full && h.matches.length > 0, {
         kind: "table",
         title: "Tale of the tape",
         columns: ["", A, B],
@@ -149,11 +150,29 @@ function rivalryCard(r: Rivalry, data: LeagueData, A: string, B: string): ShareC
           ],
         })),
         note: tape,
-      },
+      }, {
+        kind: "table",
+        title: "Every meeting",
+        columns: ["", A, B],
+        strong: 0,
+        rows: h.matches.map((m) => ({
+          cells: [
+            `GW${m.event}`,
+            { text: String(m.score), tone: m.result === "W" ? "good" : undefined },
+            { text: String(m.against), tone: m.result === "L" ? "good" : undefined },
+          ],
+        })),
+      }),
     ],
+    wide: full && h.matches.length > 0,
     caption: `${A} v ${B}: ${h.aWins}–${h.bWins} head to head. ${tape}`,
-    file: `${A}-v-${B}`,
+    file: `${A}-v-${B}${full ? "-full" : ""}`,
   });
+}
+
+/** The tape alone, or the tape with every meeting next to it. */
+function meetingsBeside(both: boolean, tape: ShareBlock, meetings: ShareBlock): ShareBlock[] {
+  return both ? [{ kind: "columns", columns: [[tape], [meetings]] }] : [tape];
 }
 
 // ---------------------------------------------------------------- meetings

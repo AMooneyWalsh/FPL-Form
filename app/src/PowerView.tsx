@@ -42,36 +42,42 @@ export function PowerView({ data, myTeam }: { data: LeagueData; myTeam: number |
     gap(flattered) < 0 && `kindest to ${there(flattered)}`,
   ].filter(Boolean);
   const pct = (w: number) => `${Math.round(w * 100)}%`;
+  /** Phone size: the numbers that matter most. Full: every column on the page. */
+  const powerCard = (full: boolean) =>
+    sectionCard(data, {
+      title: "Power rankings",
+      subtitle: `After GW${last}`,
+      wide: full,
+      blocks: [
+        {
+          kind: "table",
+          columns: full ? ["Manager", "Table", `Last ${RECENT}`, "Avg", "All-play", "Squad"] : ["Manager", "Table", `Last ${RECENT}`, "Squad"],
+          strong: 2,
+          rows: rows.map((r) => {
+            const n = moved(r);
+            const arrow = r.previousRank === null || last < 2 ? "" : n > 0 ? `  ▲${n}` : n < 0 ? `  ▼${-n}` : "";
+            const name = `${r.rank}  ${who(data, r.entryId)}${arrow}`;
+            return {
+              mine: r.entryId === myTeam,
+              cells: full
+                ? [name, ordinal(r.tableRank), round1(r.recent), round1(r.season), `${r.allPlay.won}-${r.allPlay.drawn}-${r.allPlay.lost}`, round1(r.squad)]
+                : [name, ordinal(r.tableRank), round1(r.recent), round1(r.squad)],
+            };
+          }),
+          note: verdict.length > 0 ? `Fixture luck taken out. The table is ${verdict.join(" and ")}.` : "Fixture luck taken out.",
+        },
+      ],
+      caption: `Power rankings after GW${last}: ${name(rows[0])} on top.`,
+      file: full ? `power-gw${last}-full` : `power-gw${last}`,
+    });
 
   return (
     <section>
       <SectionHead title="Power rankings">
         <ShareButton
           what="the power rankings"
-          card={() =>
-            sectionCard(data, {
-              title: "Power rankings",
-              subtitle: `After GW${last}`,
-              blocks: [
-                {
-                  kind: "table",
-                  columns: ["Manager", "Table", `Last ${RECENT}`, "Squad"],
-                  strong: 2,
-                  rows: rows.map((r) => {
-                    const n = moved(r);
-                    const arrow = r.previousRank === null || last < 2 ? "" : n > 0 ? `  ▲${n}` : n < 0 ? `  ▼${-n}` : "";
-                    return {
-                      mine: r.entryId === myTeam,
-                      cells: [`${r.rank}  ${who(data, r.entryId)}${arrow}`, ordinal(r.tableRank), round1(r.recent), round1(r.squad)],
-                    };
-                  }),
-                  note: verdict.length > 0 ? `Fixture luck taken out. The table is ${verdict.join(" and ")}.` : "Fixture luck taken out.",
-                },
-              ],
-              caption: `Power rankings after GW${last}: ${name(rows[0])} on top.`,
-              file: `power-gw${last}`,
-            })
-          }
+          card={() => powerCard(false)}
+          full={() => powerCard(true)}
         />
       </SectionHead>
       <p className="hint">After GW{last}. Who's actually strong right now, fixture luck taken out.</p>

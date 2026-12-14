@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ShareCard, ShareNames } from "../../shared/share";
 import type { LeagueData } from "./data";
@@ -20,11 +20,22 @@ export function shareNames(data: LeagueData): ShareNames {
  * picture is of the moment it was tapped and costs nothing until then. Never
  * put it inside a .fold-btn or a link. See docs/share-cards.md.
  */
-export function ShareButton({ card, what, label = "Share" }: { card: () => ShareCard; what: string; label?: string }) {
-  const [shown, setShown] = useState<ShareCard | null>(null);
+export function ShareButton({
+  card,
+  full,
+  what,
+  label = "Share",
+}: {
+  card: () => ShareCard;
+  /** The same thing with nothing left out (every row and column, often a wide picture). Offered next to the phone-sized one. */
+  full?: () => ShareCard;
+  what: string;
+  label?: string;
+}) {
+  const [shown, setShown] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
-    setShown(null);
+    setShown(false);
     button.current?.focus();
   }, []);
   return (
@@ -33,7 +44,7 @@ export function ShareButton({ card, what, label = "Share" }: { card: () => Share
         ref={button}
         type="button"
         className="share-btn"
-        onClick={() => setShown(card())}
+        onClick={() => setShown(true)}
         aria-haspopup="dialog"
         aria-label={`Share a picture of ${what}`}
       >
@@ -41,7 +52,7 @@ export function ShareButton({ card, what, label = "Share" }: { card: () => Share
         {label}
       </button>
       {/* Drawn on the page itself, so it covers the sticky tabs rather than sitting under them. */}
-      {shown && createPortal(<ShareSheet card={shown} onClose={close} />, document.body)}
+      {shown && createPortal(<ShareSheet card={card} full={full} onClose={close} />, document.body)}
     </>
   );
 }
@@ -51,10 +62,10 @@ export function ShareButton({ card, what, label = "Share" }: { card: () => Share
  * of several sections (League > Records, Scoring, Odds; Moves > Trades). Sits
  * at the top on the right, above the first section's own Share button.
  */
-export function PageShare({ card, what }: { card: () => ShareCard; what: string }) {
+export function PageShare({ card, full, what }: { card: () => ShareCard; full?: () => ShareCard; what: string }) {
   return (
     <div className="page-share">
-      <ShareButton card={card} what={what} label="Share this page" />
+      <ShareButton card={card} full={full} what={what} label="Share this page" />
     </div>
   );
 }
@@ -66,7 +77,31 @@ type Picture = { status: "drawing" } | { status: "error" } | { status: "ready"; 
  * files) and Save image. Drawing happens first so that Share runs straight
  * from its own tap, which iPhones insist on.
  */
-function ShareSheet({ card, onClose }: { card: ShareCard; onClose: () => void }) {
+type Size = "phone" | "full";
+const SIZE_KEY = "share-size";
+
+/** Which size the last picture was, so someone who always wants the full data gets it first. */
+function savedSize(): Size {
+  try {
+    return localStorage.getItem(SIZE_KEY) === "full" ? "full" : "phone";
+  } catch {
+    return "phone";
+  }
+}
+
+function ShareSheet({ card: phone, full, onClose }: { card: () => ShareCard; full?: () => ShareCard; onClose: () => void }) {
+  const [size, setSize] = useState<Size>(() => (full ? savedSize() : "phone"));
+  // Kept from the moment of the tap, so a live page updating underneath doesn't redraw the picture.
+  const [make] = useState(() => ({ phone, full }));
+  const card = useMemo(() => (size === "full" && make.full ? make.full() : make.phone()), [size, make]);
+  const pickSize = (s: Size) => {
+    setSize(s);
+    try {
+      localStorage.setItem(SIZE_KEY, s);
+    } catch {
+      // Private browsing: just don't remember.
+    }
+  };
   const [picture, setPicture] = useState<Picture>({ status: "drawing" });
   const [problem, setProblem] = useState<string | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
@@ -79,6 +114,7 @@ function ShareSheet({ card, onClose }: { card: ShareCard; onClose: () => void })
   }, [onClose]);
 
   useEffect(() => {
+    setPicture({ status: "drawing" });
     let cancelled = false;
     let url: string | null = null;
     shareImage(card).then(
@@ -117,6 +153,21 @@ function ShareSheet({ card, onClose }: { card: ShareCard; onClose: () => void })
             Close
           </button>
         </div>
+        {full && (
+          <div className="chips share-size" role="radiogroup" aria-label="Picture size">
+            {(
+              [
+                ["phone", "Phone size"],
+                ["full", "Full data"],
+              ] as const
+            ).map(([s, text]) => (
+              <button key={s} type="button" role="radio" aria-checked={size === s} className={size === s ? "chip-btn active" : "chip-btn"} onClick={() => pickSize(s)}>
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+        {full && size === "full" && <p className="hint share-size-hint">Everything, nothing cut. Bigger, so zoom in to read it on a phone.</p>}
         <div className="share-preview">
           {picture.status === "drawing" && <p className="hint">Drawing the picture…</p>}
           {picture.status === "error" && <p className="notice error">Couldn't draw the picture on this browser.</p>}
