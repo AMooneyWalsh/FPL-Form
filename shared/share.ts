@@ -37,7 +37,18 @@ export interface ShareCard {
   wide?: boolean;
 }
 
-export type ShareBlock = VersusBlock | HeadlineBlock | StatsBlock | LinesBlock | FormBlock | TrackerBlock | OutcomeBlock | TableBlock | HeatBlock;
+export type ShareBlock =
+  | VersusBlock
+  | HeadlineBlock
+  | StatsBlock
+  | LinesBlock
+  | FormBlock
+  | TrackerBlock
+  | OutcomeBlock
+  | TableBlock
+  | HeatBlock
+  | BoardsBlock
+  | PillsBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -210,6 +221,40 @@ export interface OutcomeBar {
   bottom: number;
   /** The main one: thicker bar, bigger numbers. */
   main?: boolean;
+}
+
+/**
+ * Leaderboard cards with a bar per row, side by side in a grid, under group
+ * headings (League > Scoring). Groups flow left to right and start a new row
+ * when they don't fit in what's left of the current one.
+ */
+export interface BoardsBlock {
+  kind: "boards";
+  /** Cards per row. */
+  columns: number;
+  groups: { title: string; boards: Board[] }[];
+}
+
+export interface Board {
+  title: string;
+  hint?: string;
+  rows: BoardRow[];
+}
+
+export interface BoardRow {
+  label: string;
+  value: string;
+  /** Bar length, 0 to 1. */
+  fill: number;
+  mine?: boolean;
+}
+
+/** Rows of pills ("Ben -9"), each row with a label on the left: points thrown away. */
+export interface PillsBlock {
+  kind: "pills";
+  title?: string;
+  rows: { label: string; pills: { label: string; value: string; mine?: boolean }[] }[];
+  tone: ShareTone;
 }
 
 /** The names a card needs, looked up by id. */

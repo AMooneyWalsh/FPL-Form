@@ -423,6 +423,25 @@ function exampleShareCard(data: LeagueData): ShareCard {
         ],
         note: "The last column is bold unless strong says otherwise. Your own row is purple.",
       },
+      {
+        kind: "boards",
+        columns: 2,
+        groups: [
+          {
+            title: "Boards",
+            boards: [
+              { title: "A leaderboard", hint: "With a bar per row", rows: [{ label: a, value: "40", fill: 1 }, { label: b, value: "25", fill: 0.62, mine: true }] },
+              { title: "Another", rows: [{ label: b, value: "12", fill: 1, mine: true }, { label: a, value: "0", fill: 0 }] },
+            ],
+          },
+        ],
+      },
+      {
+        kind: "pills",
+        title: "Pills",
+        tone: "bad",
+        rows: [{ label: "Red cards", pills: [{ label: a, value: "-6" }, { label: b, value: "-3", mine: true }] }],
+      },
     ],
     caption: "An example share card.",
     file: "example-card",

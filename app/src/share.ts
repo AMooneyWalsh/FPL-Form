@@ -17,6 +17,9 @@ import {
   type ShareTone,
   type StatsBlock,
   type TableBlock,
+  type Board,
+  type BoardsBlock,
+  type PillsBlock,
   type TableCell,
   type VersusBlock,
   type VersusSide,
@@ -265,6 +268,10 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return table(pen, b, x, y, w);
     case "heat":
       return heat(pen, b, x, y, w);
+    case "boards":
+      return boards(pen, b, x, y, w);
+    case "pills":
+      return pills(pen, b, x, y, w);
   }
 }
 
@@ -573,6 +580,130 @@ function heat(pen: Pen, b: HeatBlock, x: number, y: number, w: number): number {
       h += t.size("--sp-2");
       h += para(p, b.note, x + pad, y + pad + h, inner, { size: t.size("--fs-sm"), color: t.color("--muted") }, 3);
     }
+    return h;
+  };
+  const h = pad + body({ ...pen, draw: false }) + pad;
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/** Leaderboard cards with bars, in a grid under group headings. */
+function boards(pen: Pen, b: BoardsBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const gap = t.size("--sp-3");
+  const colW = (w - gap * (b.columns - 1)) / b.columns;
+  // Lay the groups out in rows of cards first.
+  const rows: { title: string; boards: Board[]; col: number }[][] = [[]];
+  let col = 0;
+  for (const g of b.groups) {
+    if (col + g.boards.length > b.columns && col > 0) {
+      rows.push([]);
+      col = 0;
+    }
+    rows[rows.length - 1].push({ ...g, col });
+    col += g.boards.length;
+  }
+  let h = 0;
+  rows.forEach((row, i) => {
+    if (i > 0) h += t.size("--sp-4");
+    const headH = Math.max(...row.map((g) => heading({ ...pen, draw: false }, g.title, 0, 0, w)));
+    const cardH = Math.max(...row.flatMap((g) => g.boards.map((bd) => board({ ...pen, draw: false }, bd, 0, 0, colW, 0))));
+    for (const g of row) {
+      const left = x + g.col * (colW + gap);
+      heading(pen, g.title, left, y + h, g.boards.length * (colW + gap) - gap);
+      g.boards.forEach((bd, j) => board(pen, bd, left + j * (colW + gap), y + h + headH + t.size("--sp-2"), colW, cardH));
+    }
+    h += headH + t.size("--sp-2") + cardH;
+  });
+  return h;
+}
+
+/** One leaderboard card: title, hint, then name, bar and number per row. `height` 0 only measures. */
+function board(pen: Pen, b: Board, x: number, y: number, w: number, height: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const size = t.size("--fs-sm");
+  const rowH = size * 1.9;
+  const nameStyle: TextStyle = { size, color: t.color("--text") };
+  const valueStyle: TextStyle = { size, weight: 700, color: t.color("--text"), align: "right" };
+  // Names get what the longest needs (up to half), so "Ruairi G" and "Ruairi M" stay apart.
+  const nameW = Math.min(inner * 0.5, Math.max(...b.rows.map((r) => measure(pen, { ...nameStyle, weight: 700 })(r.label)), 0) + t.size("--sp-3"));
+  const valueW = Math.max(...b.rows.map((r) => measure(pen, valueStyle)(r.value)), 0) + t.size("--sp-2");
+  const barX = x + pad + nameW;
+  const barW = inner - nameW - valueW;
+  const barH = t.size("--sp-2");
+  const body = (p: Pen) => {
+    let h = line(p, b.title, x + pad, y + pad, inner, { size: t.size("--fs-md"), weight: 700, color: t.color("--text") });
+    if (b.hint) h += line(p, b.hint, x + pad, y + pad + h, inner, { size: t.size("--fs-xs"), color: t.color("--muted") });
+    h += t.size("--sp-2");
+    for (const r of b.rows) {
+      const top = y + pad + h;
+      if (r.mine) mineBar(p, x + pad, top, inner, rowH);
+      const mid = top + (rowH - size * LINE) / 2;
+      line(p, r.label, x + pad, mid, nameW - t.size("--sp-2"), r.mine ? { ...nameStyle, weight: 700, color: t.color("--mine-text") } : nameStyle);
+      const by = top + (rowH - barH) / 2;
+      box(p, barX, by, barW, barH, { fill: t.color("--line"), radius: barH / 2 });
+      if (r.fill > 0) {
+        const fw = Math.max(barH, barW * Math.min(1, r.fill));
+        box(p, barX, by, fw, barH, { fill: t.color(r.mine ? "--mine-edge" : "--good"), radius: barH / 2 });
+      }
+      line(p, r.value, x + pad + inner, mid, valueW, valueStyle);
+      h += rowH;
+    }
+    return h;
+  };
+  const h = Math.max(height, pad + body({ ...pen, draw: false }) + pad);
+  if (height > 0) {
+    card(pen, x, y, w, h);
+    body(pen);
+  }
+  return h;
+}
+
+/** Rows of pills with a label on the left, on one card. */
+function pills(pen: Pen, b: PillsBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const size = t.size("--fs-sm");
+  const labelStyle: TextStyle = { size, weight: 700, color: t.color("--text") };
+  const labelW = Math.max(...b.rows.map((r) => measure(pen, labelStyle)(r.label))) + t.size("--sp-4");
+  const pillH = size * 2;
+  const padX = t.size("--sp-3");
+  const space = t.size("--sp-2");
+  const nameStyle: TextStyle = { size, weight: 600, color: t.color("--text") };
+  const numStyle: TextStyle = { size, weight: 700, color: toneColor(t, b.tone) };
+  const body = (p: Pen) => {
+    let h = b.title ? heading(p, b.title, x + pad, y + pad, inner) + t.size("--sp-2") : 0;
+    b.rows.forEach((r, i) => {
+      if (i > 0) h += t.size("--sp-2");
+      line(p, r.label, x + pad, y + pad + h + (pillH - size * LINE) / 2, labelW, labelStyle);
+      let px = 0;
+      let lineTop = h;
+      for (const pl of r.pills) {
+        const nameW = measure(p, pl.mine ? { ...nameStyle, weight: 700 } : nameStyle)(pl.label);
+        const numW = measure(p, numStyle)(pl.value);
+        const pw = padX + nameW + t.size("--sp-1") + numW + padX;
+        if (px > 0 && px + pw > inner - labelW) {
+          px = 0;
+          lineTop += pillH + space;
+        }
+        const left = x + pad + labelW + px;
+        const top = y + pad + lineTop;
+        box(p, left, top, pw, pillH, {
+          fill: t.color(pl.mine ? "--mine" : "--bg"),
+          stroke: t.color(pl.mine ? "--mine-edge" : "--line"),
+          radius: pillH / 2,
+        });
+        const ty = top + (pillH - size * LINE) / 2;
+        line(p, pl.label, left + padX, ty, nameW + 1, pl.mine ? { ...nameStyle, weight: 700, color: t.color("--mine-text") } : nameStyle);
+        line(p, pl.value, left + padX + nameW + t.size("--sp-1"), ty, numW + 1, numStyle);
+        px += pw + space;
+      }
+      h = lineTop + pillH;
+    });
     return h;
   };
   const h = pad + body({ ...pen, draw: false }) + pad;

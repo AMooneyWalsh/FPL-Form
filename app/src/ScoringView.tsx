@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { rankBy, scoringTable, type PointsBreakdown, type ScoringRow, type ScoringStat } from "../../shared/scoring";
+import type { Board as ShareBoard } from "../../shared/share";
 import type { Envelope } from "../../shared/types";
 import { onReturn, type Loadable } from "./api";
 import { Explainer, Manager, SectionHead } from "./bits";
@@ -11,6 +12,9 @@ interface Board {
   stat: ScoringStat;
   title: string;
   hint: string;
+  /** Shorter words for the share picture, where the cards are narrow. */
+  short?: string;
+  shortTitle?: string;
   /** What the count under the points means, e.g. "12 goals". Left out where it adds nothing. */
   count?: (n: number) => string;
 }
@@ -21,24 +25,24 @@ const GROUPS: { title: string; boards: Board[] }[] = [
   {
     title: "Attack",
     boards: [
-      { stat: "goals_scored", title: "Most goals", hint: "Points from goals scored", count: (n) => plural(n, "goal") },
-      { stat: "assists", title: "Most assists", hint: "Points from assists", count: (n) => plural(n, "assist") },
+      { stat: "goals_scored", shortTitle: "Goals", title: "Most goals", hint: "Points from goals scored", count: (n) => plural(n, "goal") },
+      { stat: "assists", shortTitle: "Assists", title: "Most assists", hint: "Points from assists", count: (n) => plural(n, "assist") },
     ],
   },
   {
     title: "Defence",
     boards: [
-      { stat: "clean_sheets", title: "Most clean sheets", hint: "Points from clean sheets", count: (n) => plural(n, "clean sheet") },
-      { stat: "saves", title: "Most saves", hint: "A point for every 3 saves", count: (n) => plural(n, "save") },
+      { stat: "clean_sheets", shortTitle: "Clean sheets", title: "Most clean sheets", hint: "Points from clean sheets", count: (n) => plural(n, "clean sheet") },
+      { stat: "saves", shortTitle: "Saves", title: "Most saves", hint: "A point for every 3 saves", count: (n) => plural(n, "save") },
       { stat: "penalties_saved", title: "Penalty saves", hint: "5 points a save", count: (n) => plural(n, "save") },
-      { stat: "defensive_contribution", title: "Defensive contributions", hint: "2 points each time a player hits the target" },
+      { stat: "defensive_contribution", shortTitle: "Defending", title: "Defensive contributions", hint: "2 points each time a player hits the target", short: "Defensive contributions" },
     ],
   },
   {
     title: "Overall",
     boards: [
-      { stat: "minutes", title: "Most minutes played", hint: "Points for playing (1 under 60 minutes, 2 for 60+)" },
-      { stat: "bonus", title: "Most bonus points", hint: "Bonus points earned" },
+      { stat: "minutes", shortTitle: "Minutes played", title: "Most minutes played", hint: "Points for playing (1 under 60 minutes, 2 for 60+)", short: "Points from minutes" },
+      { stat: "bonus", shortTitle: "Bonus points", title: "Most bonus points", hint: "Bonus points earned" },
     ],
   },
 ];
@@ -69,7 +73,9 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
   return (
     <>
       <section>
-        <SectionHead title="Points by action" />
+        <SectionHead title="Points by action">
+          <ShareButton what="every scoring leaderboard" card={() => wholeCard(data, rows, myTeam, upTo)} />
+        </SectionHead>
         <p className="hint">Where everyone's points came from this season, {upTo}.</p>
         <Explainer>
           <p>
@@ -164,6 +170,50 @@ function Leaderboard({ board, rows, data, myTeam }: { board: Board; rows: Scorin
       )}
     </div>
   );
+}
+
+/** The whole tab as one wide picture: every leaderboard in full, then the points thrown away. */
+function wholeCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, upTo: string) {
+  const board = (b: Board): ShareBoard => {
+    const ranked = rankBy(rows, b.stat);
+    const max = Math.max(1, ...ranked.map((r) => r.stats[b.stat].points));
+    return {
+      title: b.shortTitle ?? b.title,
+      hint: b.short ?? b.hint,
+      rows: ranked.map((r) => ({
+        label: who(data, r.entryId),
+        value: String(r.stats[b.stat].points),
+        fill: Math.max(0, r.stats[b.stat].points) / max,
+        mine: r.entryId === myTeam,
+      })),
+    };
+  };
+  // Attack and Overall share the first row, so the four defence boards get a row of their own.
+  const order = ["Attack", "Overall", "Defence"].map((t) => GROUPS.find((g) => g.title === t)!);
+  const goals = rankBy(rows, "goals_scored")[0];
+  return sectionCard(data, {
+    title: "Top managers by action",
+    subtitle: `Where everyone's points came from this season, ${upTo}`,
+    wide: true,
+    blocks: [
+      { kind: "boards", columns: 4, groups: order.map((g) => ({ title: g.title, boards: g.boards.map(board) })) },
+      {
+        kind: "pills",
+        title: "Points thrown away",
+        tone: "bad",
+        rows: LOSSES.map((l) => ({
+          label: l.title,
+          pills: rankBy(rows, l.stat)
+            .filter((r) => r.stats[l.stat].points < 0)
+            .map((r) => ({ label: who(data, r.entryId), value: String(r.stats[l.stat].points), mine: r.entryId === myTeam })),
+        })).filter((r) => r.pills.length > 0),
+      },
+    ],
+    caption: goals
+      ? `Points by action this season: ${who(data, goals.entryId)} top for goals with ${goals.stats.goals_scored.points} points.`
+      : "Points by action this season.",
+    file: "scoring-all",
+  });
 }
 
 function groupCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, g: (typeof GROUPS)[number], upTo: string) {
