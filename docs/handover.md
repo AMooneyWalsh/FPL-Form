@@ -90,6 +90,8 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 
 - Points by action for every manager: goals, assists, clean sheets, saves, penalty saves, defensive contributions, minutes, bonus, plus "Points thrown away" (goals conceded, cards, own goals, missed pens). Owner's idea, from screenshots of another site.
 - `/api/points/{n}` (worker `servePoints`) trims FPL's `event/{n}/live` `explain` to points per action per player; finished weeks are kept for good. `shared/scoring.ts` adds them up for the XI that counted (after auto-subs), so totals equal real scores. `scripts/regression.ts` checks that for every gameweek.
+- Also points by position (GK/DEF/MID/FWD of the XI that counted, from `Gameweek.points`, positions from `/api/players`).
+- "Share this page" (`PageShare`) on Scoring, Records, Odds and Trades: one wide picture of the whole page. See `docs/share-cards.md`.
 
 ### Your week strip (8 Nov)
 

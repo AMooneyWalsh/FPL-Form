@@ -57,8 +57,10 @@ for (let gw = 1; gw <= game.current_event; gw++) {
   const b = toPointsBreakdown(gw, JSON.parse(live));
   breakdowns.push(b);
   check(
-    scoringTable([g], [b]).every((r) => r.total === squadScore(g, r.entryId)),
-    `GW${gw}: points by action add up to every manager's score`,
+    scoringTable([g], [b], (el) => players.find((p) => p.id === el)?.position).every(
+      (r) => r.total === squadScore(g, r.entryId) && r.byPosition.GKP + r.byPosition.DEF + r.byPosition.MID + r.byPosition.FWD === r.total,
+    ),
+    `GW${gw}: points by action and by position add up to every manager's score`,
   );
   const toEntry = new Map(league.league_entries.map((e) => [e.id, e.entry_id]));
   const matches = league.matches.filter((m) => m.event === gw && m.finished);

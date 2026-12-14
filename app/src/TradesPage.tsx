@@ -3,8 +3,9 @@ import { tradeLedger, tradeVerdicts, type TradedPlayer, type TradeSide, type Tra
 import { tradeCard } from "../../shared/share";
 import { Explainer, hashParams, Manager, nobody, PlayerName, Pts, replaceHashParams, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
-import { ShareButton, shareNames } from "./ShareButton";
-import { sectionCard, signed, toneOf } from "./shareCards";
+import { PageShare, ShareButton, shareNames } from "./ShareButton";
+import type { ShareBlock } from "../../shared/share";
+import { linesRows, sectionCard, signed, toneOf } from "./shareCards";
 import { TradeNetwork } from "./TradeNetwork";
 import { biggestTurnarounds, TradeWeeks, Turnarounds } from "./TradeWeeks";
 
@@ -32,8 +33,79 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
     setOpening(id);
   }, [verdicts, setWho]);
 
+  const tradingTable = (): ShareBlock => ({
+    kind: "table",
+    columns: ["Manager", "Trades", "Won", "Lost", "Net"],
+    rows: ledger
+      .filter((r) => r.trades > 0)
+      .map((r) => ({
+        mine: r.entryId === myTeam,
+        cells: [data.labels.get(r.entryId) ?? "Someone", String(r.trades), String(r.won), String(r.lost), { text: signed(r.net), tone: toneOf(r.net) }],
+      })),
+    note: "Net: points from the players they got, minus points from the ones they gave away (starting XI only).",
+  });
+
   return (
     <>
+      {verdicts.length > 0 && (
+        <PageShare
+          what="the trading season"
+          card={() => {
+            const name = (id: number) => data.labels.get(id) ?? "Someone";
+            const best = verdicts.filter((v) => v.winner !== null).sort((a, b) => b.margin - a.margin).slice(0, 5);
+            const traded = ledger.filter((r) => r.trades > 0);
+            return sectionCard(data, {
+              title: "Trading so far",
+              subtitle: `${verdicts.length} ${verdicts.length === 1 ? "trade" : "trades"}, after GW${data.seasons.lastEvent}`,
+              wide: true,
+              blocks: [
+                {
+                  kind: "columns",
+                  weights: [1, 1.15],
+                  columns: [
+                    [tradingTable()],
+                    [
+                      {
+                        kind: "lines",
+                        title: "Most one-sided trades",
+                        rows: linesRows(
+                          best.map((v) => {
+                            const loser = v.winner === v.offerer.entryId ? v.receiver.entryId : v.offerer.entryId;
+                            return { id: v.winner!, label: `GW${v.event}: ${name(v.winner!)} over ${name(loser)}`, value: `+${v.margin}`, tone: "good" as const };
+                          }),
+                          myTeam,
+                        ),
+                      },
+                      ...(turnarounds.length > 0
+                        ? [
+                            {
+                              kind: "lines" as const,
+                              title: "Biggest turnarounds (ahead by now)",
+                              rows: linesRows(
+                                turnarounds.map(({ v, from }) => {
+                                  const loser = v.winner === v.offerer.entryId ? v.receiver.entryId : v.offerer.entryId;
+                                  return {
+                                    id: v.winner!,
+                                    label: `GW${v.event}: ${name(v.winner!)} was ${from} behind ${name(loser)}`,
+                                    value: `+${v.margin}`,
+                                    tone: "good" as const,
+                                  };
+                                }),
+                                myTeam,
+                              ),
+                            },
+                          ]
+                        : []),
+                    ],
+                  ],
+                },
+              ],
+              caption: traded[0] ? `Trading so far: ${name(traded[0].entryId)} winning on ${signed(traded[0].net)}.` : "Trading so far.",
+              file: `trading-all-gw${data.seasons.lastEvent}`,
+            });
+          }}
+        />
+      )}
       <section>
         <SectionHead title="Who's winning at trading">
           {ledger.some((r) => r.trades > 0) && (
@@ -45,17 +117,7 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
                 return sectionCard(data, {
                   title: "Who's winning at trading",
                   subtitle: `${verdicts.length} ${verdicts.length === 1 ? "trade" : "trades"} so far`,
-                  blocks: [
-                    {
-                      kind: "table",
-                      columns: ["Manager", "Trades", "Won", "Lost", "Net"],
-                      rows: traded.map((r) => ({
-                        mine: r.entryId === myTeam,
-                        cells: [name(r.entryId), String(r.trades), String(r.won), String(r.lost), { text: signed(r.net), tone: toneOf(r.net) }],
-                      })),
-                      note: "Net: points from the players they got, minus points from the ones they gave away (starting XI only).",
-                    },
-                  ],
+                  blocks: [tradingTable()],
                   caption: `Who's winning at trading: ${name(traded[0].entryId)} on ${signed(traded[0].net)}.`,
                   file: "trading-table",
                 });

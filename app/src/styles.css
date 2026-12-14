@@ -3690,3 +3690,10 @@ button.link.share-close {
 .loss-pill .pts-neg {
   font-weight: 700;
 }
+
+/* "Share this page": top right, above the first section. */
+.page-share {
+  display: flex;
+  justify-content: flex-end;
+  margin: var(--sp-3) 0 0;
+}

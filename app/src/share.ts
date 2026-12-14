@@ -19,6 +19,7 @@ import {
   type TableBlock,
   type Board,
   type BoardsBlock,
+  type ColumnsBlock,
   type PillsBlock,
   type TableCell,
   type VersusBlock,
@@ -272,6 +273,8 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return boards(pen, b, x, y, w);
     case "pills":
       return pills(pen, b, x, y, w);
+    case "columns":
+      return columns(pen, b, x, y, w);
   }
 }
 
@@ -660,6 +663,30 @@ function board(pen: Pen, b: Board, x: number, y: number, w: number, height: numb
     body(pen);
   }
   return h;
+}
+
+/** Stacks of blocks side by side. Returns the tallest stack's height. */
+function columns(pen: Pen, b: ColumnsBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const gap = t.size("--sp-4");
+  const weights = b.weights ?? b.columns.map(() => 1);
+  const total = weights.reduce((a, c) => a + c, 0);
+  const room = w - gap * (b.columns.length - 1);
+  let left = x;
+  return Math.max(
+    0,
+    ...b.columns.map((stack, i) => {
+      const colW = (room * weights[i]) / total;
+      const at = left;
+      left += colW + gap;
+      let h = 0;
+      stack.forEach((child, j) => {
+        if (j > 0) h += t.size("--sp-3");
+        h += block(pen, child, at, y + h, colW);
+      });
+      return h;
+    }),
+  );
 }
 
 /** Rows of pills with a label on the left, on one card. */

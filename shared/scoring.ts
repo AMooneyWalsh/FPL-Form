@@ -61,7 +61,12 @@ export interface ScoringRow {
   stats: Record<ScoringStat, { count: number; points: number }>;
   /** All points from players who counted. Equals the sum of their scores. */
   total: number;
+  /** Points from players who counted, by the player's position. */
+  byPosition: Record<Position, number>;
 }
+
+export type Position = "GKP" | "DEF" | "MID" | "FWD";
+export const POSITIONS: Position[] = ["GKP", "DEF", "MID", "FWD"];
 
 function emptyStats(): ScoringRow["stats"] {
   return Object.fromEntries(SCORING_STATS.map((s) => [s, { count: 0, points: 0 }])) as ScoringRow["stats"];
@@ -71,7 +76,11 @@ function emptyStats(): ScoringRow["stats"] {
  * Every manager's points by action across the season, counting only the
  * players who played for them each week. Gameweeks without a breakdown are skipped.
  */
-export function scoringTable(gameweeks: Gameweek[], breakdowns: PointsBreakdown[]): ScoringRow[] {
+export function scoringTable(
+  gameweeks: Gameweek[],
+  breakdowns: PointsBreakdown[],
+  positionOf: (element: number) => Position | undefined = () => undefined,
+): ScoringRow[] {
   const byEvent = new Map(breakdowns.map((b) => [b.event, b]));
   const rows = new Map<number, ScoringRow>();
   for (const gw of gameweeks) {
@@ -79,7 +88,12 @@ export function scoringTable(gameweeks: Gameweek[], breakdowns: PointsBreakdown[
     for (const [id, squad] of Object.entries(gw.squads)) {
       const entryId = Number(id);
       let row = rows.get(entryId);
-      if (!row) rows.set(entryId, (row = { entryId, stats: emptyStats(), total: 0 }));
+      if (!row) rows.set(entryId, (row = { entryId, stats: emptyStats(), total: 0, byPosition: { GKP: 0, DEF: 0, MID: 0, FWD: 0 } }));
+      // Positions come from each player's points, so they don't need the breakdown.
+      for (const el of squad.played) {
+        const pos = positionOf(el);
+        if (pos) row.byPosition[pos] += gw.points[el] ?? 0;
+      }
       if (!b) continue;
       for (const el of squad.played) {
         for (const [stat, [count, points]] of Object.entries(b.players[el] ?? {})) {
