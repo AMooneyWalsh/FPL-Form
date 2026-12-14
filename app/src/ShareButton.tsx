@@ -20,7 +20,7 @@ export function shareNames(data: LeagueData): ShareNames {
  * picture is of the moment it was tapped and costs nothing until then. Never
  * put it inside a .fold-btn or a link. See docs/share-cards.md.
  */
-export function ShareButton({ card, what }: { card: () => ShareCard; what: string }) {
+export function ShareButton({ card, what, label = "Share" }: { card: () => ShareCard; what: string; label?: string }) {
   const [shown, setShown] = useState<ShareCard | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
@@ -38,11 +38,24 @@ export function ShareButton({ card, what }: { card: () => ShareCard; what: strin
         aria-label={`Share a picture of ${what}`}
       >
         <ShareIcon />
-        Share
+        {label}
       </button>
       {/* Drawn on the page itself, so it covers the sticky tabs rather than sitting under them. */}
       {shown && createPortal(<ShareSheet card={shown} onClose={close} />, document.body)}
     </>
+  );
+}
+
+/**
+ * "Share this page": one wide picture of everything on a page, for pages made
+ * of several sections (League > Records, Scoring, Odds; Moves > Trades). Sits
+ * at the top on the right, above the first section's own Share button.
+ */
+export function PageShare({ card, what }: { card: () => ShareCard; what: string }) {
+  return (
+    <div className="page-share">
+      <ShareButton card={card} what={what} label="Share this page" />
+    </div>
   );
 }
 

@@ -4,7 +4,8 @@ import { lastFinishedEvent } from "../../shared/results";
 import type { Envelope, Player } from "../../shared/types";
 import { useApi } from "./api";
 import { Explainer, Manager, ScrollTable, SectionHead } from "./bits";
-import { ShareButton } from "./ShareButton";
+import { PageShare, ShareButton } from "./ShareButton";
+import type { ShareBlock } from "../../shared/share";
 import { sectionCard, who } from "./shareCards";
 import type { LeagueData } from "./data";
 import { SeasonTracker } from "./SeasonTracker";
@@ -79,6 +80,47 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
   const selfieTally = [...tally].sort((a, b) => b[1] - a[1]);
   const nextGw = nextEventToPlay(data.league);
 
+  const prizeBlocks = (): ShareBlock[] => {
+    const pick = (o: OddsRow | undefined, get: (o: OddsRow) => number) => (o ? `${who(data, o.entryId)} ${pct(get(o))}` : "–");
+    const row = (label: string, get: (o: OddsRow) => number) => {
+      const [first, second] = top3(get);
+      return { mine: first?.entryId === myTeam, cells: [label, pick(first, get), pick(second, get)] };
+    };
+    const table = (title: string, rows: ReturnType<typeof row>[]) => ({
+      kind: "table" as const,
+      title,
+      columns: ["", "Favourite", "Next"],
+      strong: 1,
+      rows,
+    });
+    return [
+      table("Prizes", PRIZES.filter((p) => p.good).map((p) => row(p.title, (o) => o.places[p.place - 1]))),
+      table("Forfeits", PRIZES.filter((p) => !p.good).map((p) => row(p.title, (o) => o.places[p.place - 1]))),
+      table("Weekly punishments", [
+        ...(nextGw !== null ? [row(`Selfies GW${nextGw}`, (o) => o.selfieNext)] : []),
+        row("Cooking", (o) => o.lowestWeek),
+      ]),
+    ];
+  };
+  const everyoneTable = (): ShareBlock => (
+    {
+      kind: "table",
+      columns: ["Manager", "Title", "Top 3", "Bottom 4", "Last"],
+      strong: 1,
+      rows: sorted.map((o) => ({
+        mine: o.entryId === myTeam,
+        cells: [
+          who(data, o.entryId),
+          pct(o.places[0]),
+          { text: pct(sumPlaces(o, 1, 3)), tone: "good" },
+          { text: pct(sumPlaces(o, 11, 14)), tone: "bad" },
+          pct(o.places[13]),
+        ],
+      })),
+      note: "Bottom 4 is 11th to 14th, the forfeit places.",
+    }
+  );
+
   const Likely = ({ get }: { get: (o: OddsRow) => number }) => (
     <span>
       {top3(get).map((o, i) => (
@@ -92,6 +134,21 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
 
   return (
     <>
+      {odds.length > 0 && (
+        <PageShare
+          what="the season odds, prizes and forfeits"
+          card={() =>
+            sectionCard(data, {
+              title: "Season odds",
+              subtitle: `After GW${last}, from 10,000 run-throughs`,
+              wide: true,
+              blocks: [{ kind: "columns", columns: [[everyoneTable()], prizeBlocks()] }],
+              caption: `Season odds after GW${last}: ${who(data, sorted[0].entryId)} favourite for the title at ${pct(sorted[0].places[0])}.`,
+              file: `odds-all-gw${last}`,
+            })
+          }
+        />
+      )}
       <section>
         <h2>Season odds</h2>
         <p className="hint">Everyone's chances, from playing the last {stop - last} gameweeks 10,000 times.</p>
@@ -119,29 +176,10 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
           <ShareButton
             what="who's likely to land each prize and forfeit"
             card={() => {
-              const pick = (o: OddsRow | undefined, get: (o: OddsRow) => number) => (o ? `${who(data, o.entryId)} ${pct(get(o))}` : "–");
-              const row = (label: string, get: (o: OddsRow) => number) => {
-                const [first, second] = top3(get);
-                return { mine: first?.entryId === myTeam, cells: [label, pick(first, get), pick(second, get)] };
-              };
-              const table = (title: string, rows: ReturnType<typeof row>[]) => ({
-                kind: "table" as const,
-                title,
-                columns: ["", "Favourite", "Next"],
-                strong: 1,
-                rows,
-              });
               return sectionCard(data, {
                 title: "Prizes and forfeits",
                 subtitle: `Most likely to land each one, after GW${last}`,
-                blocks: [
-                  table("Prizes", PRIZES.filter((p) => p.good).map((p) => row(p.title, (o) => o.places[p.place - 1]))),
-                  table("Forfeits", PRIZES.filter((p) => !p.good).map((p) => row(p.title, (o) => o.places[p.place - 1]))),
-                  table("Weekly punishments", [
-                    ...(nextGw !== null ? [row(`Selfies GW${nextGw}`, (o) => o.selfieNext)] : []),
-                    row("Cooking", (o) => o.lowestWeek),
-                  ]),
-                ],
+                blocks: prizeBlocks(),
                 caption: `Prizes and forfeits: who's most likely to land each one after GW${last}.`,
                 file: `prizes-gw${last}`,
               });
@@ -206,24 +244,7 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
               sectionCard(data, {
                 title: "Season odds",
                 subtitle: `After GW${last}, from 10,000 run-throughs`,
-                blocks: [
-                  {
-                    kind: "table",
-                    columns: ["Manager", "Title", "Top 3", "Bottom 4", "Last"],
-                    strong: 1,
-                    rows: sorted.map((o) => ({
-                      mine: o.entryId === myTeam,
-                      cells: [
-                        who(data, o.entryId),
-                        pct(o.places[0]),
-                        { text: pct(sumPlaces(o, 1, 3)), tone: "good" },
-                        { text: pct(sumPlaces(o, 11, 14)), tone: "bad" },
-                        pct(o.places[13]),
-                      ],
-                    })),
-                    note: "Bottom 4 is 11th to 14th, the forfeit places.",
-                  },
-                ],
+                blocks: [everyoneTable()],
                 caption: `Season odds after GW${last}: ${who(data, sorted[0].entryId)} favourite for the title at ${pct(sorted[0].places[0])}.`,
                 file: `odds-gw${last}`,
               })

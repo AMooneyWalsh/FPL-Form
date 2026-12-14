@@ -29,7 +29,9 @@ describe("scoringTable", () => {
       3: { goals_scored: [1, 4] as [number, number], red_cards: [1, -3] as [number, number] },
     },
   };
-  const rows = scoringTable([gw], [b]);
+  const pos = { 1: "FWD", 2: "MID", 3: "DEF" } as const;
+  gw.points = { 1: 7, 2: 3, 3: 1 };
+  const rows = scoringTable([gw], [b], (el) => pos[el as 1 | 2 | 3]);
   it("counts only the players who played", () => {
     const a = rows.find((r) => r.entryId === 10)!;
     expect(a.stats.goals_scored).toEqual({ count: 2, points: 8 });
@@ -37,6 +39,10 @@ describe("scoringTable", () => {
     const c = rows.find((r) => r.entryId === 20)!;
     expect(c.stats.goals_scored.points).toBe(4);
     expect(c.total).toBe(1);
+  });
+  it("adds up points by position for the players who played", () => {
+    expect(rows.find((r) => r.entryId === 10)!.byPosition).toEqual({ GKP: 0, DEF: 0, MID: 3, FWD: 7 });
+    expect(rows.find((r) => r.entryId === 20)!.byPosition.DEF).toBe(1);
   });
   it("ranks gains biggest first and losses worst first", () => {
     expect(rankBy(rows, "goals_scored").map((r) => r.entryId)).toEqual([10, 20]);

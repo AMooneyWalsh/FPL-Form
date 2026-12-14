@@ -1,3 +1,4 @@
+import type { ShareBlock } from "../../shared/share";
 import { useState, type PointerEvent } from "react";
 import { timelineStory, tradeTimeline, type TimelinePoint, type TradeVerdict } from "../../shared/moves";
 import { Manager, SectionHead } from "./bits";
@@ -168,6 +169,25 @@ export function biggestTurnarounds(verdicts: TradeVerdict[], data: LeagueData, a
     .slice(0, top);
 }
 
+/** One lines block per turnaround, for share pictures. */
+export function turnaroundBlocks(rows: Turnaround[], data: LeagueData, myTeam: number | null): ShareBlock[] {
+  const name = (id: number) => data.labels.get(id) ?? "Someone";
+  return rows.map(({ v, from }) => {
+    const loser = v.winner === v.offerer.entryId ? v.receiver.entryId : v.offerer.entryId;
+    return {
+      kind: "lines" as const,
+      title: `GW${v.event} trade`,
+      rows: linesRows(
+        [
+          { id: v.winner!, label: `${name(v.winner!)} was ${from} behind`, value: `now +${v.margin}`, tone: "good" as const },
+          { id: loser, label: `against ${name(loser)}` },
+        ],
+        myTeam,
+      ),
+    };
+  });
+}
+
 /** "Biggest turnarounds" on the Trades page. Tapping one opens its card. */
 export function Turnarounds({
   rows,
@@ -191,20 +211,7 @@ export function Turnarounds({
             return sectionCard(data, {
               title: "Biggest turnarounds",
               subtitle: "Trades where the manager ahead now was once behind",
-              blocks: rows.map(({ v, from }) => {
-                const loser = v.winner === v.offerer.entryId ? v.receiver.entryId : v.offerer.entryId;
-                return {
-                  kind: "lines" as const,
-                  title: `GW${v.event} trade`,
-                  rows: linesRows(
-                    [
-                      { id: v.winner!, label: `${name(v.winner!)} was ${from} behind`, value: `now +${v.margin}`, tone: "good" as const },
-                      { id: loser, label: `against ${name(loser)}` },
-                    ],
-                    myTeam,
-                  ),
-                };
-              }),
+              blocks: turnaroundBlocks(rows, data, myTeam),
               caption: `Biggest trade turnaround: ${name(rows[0].v.winner!)} came from ${rows[0].from} behind.`,
               file: "trade-turnarounds",
             });

@@ -38,6 +38,7 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 | `heat` | A shaded grid: names down the left, one tinted cell per column. Each cell has a `tone` (green / red / grey when none) and a `mix` from 0 (card colour) to 1 (full colour); strong cells get white bold text, `tiny` ones grey. Column labels take their tone's text colour. `rowHeight`, `big` and an optional `note`. | Odds > Every finishing place |
 
 | `boards` | Leaderboard cards in a grid (`columns` across) under group headings: title, hint, then name, bar (`fill` 0 to 1, green, purple for you) and number per row. Groups flow left to right and wrap when they don't fit. Names get the width the longest needs. | League > Scoring whole-tab picture |
+| `columns` | Stacks of blocks side by side (`weights` for unequal widths), for whole-page pictures on wide cards. A table needs about half the card for five columns. | "Share this page" pictures |
 | `pills` | One card of labelled rows of pills ("Ben -9"), numbers in the block's tone, yours purple. | League > Scoring, points thrown away |
 
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
@@ -56,6 +57,13 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - Drawing needs only Canvas 2D (`roundRect` isn't used, so older iPhones are fine). Letter spacing on the small capitals is skipped on browsers without `ctx.letterSpacing`.
 
 
-League > Scoring has a Share button for the whole tab (`wholeCard` in `ScoringView.tsx`): a wide picture of all eight leaderboards in full (Attack and Overall on the first row, Defence on the second) and the points thrown away, about 2160 × 4500. The owner asked for it to look like the stats site screenshots they liked.
+**"Share this page"** (`PageShare` in `ShareButton.tsx`, top right above the first section) draws everything on a page as one wide picture. The owner asked for it after the Scoring one, "wherever makes sense": pages made of several sections that tell one story.
+
+- League > Scoring (`wholeCard` in `ScoringView.tsx`): all twelve leaderboards in full (Attack and Overall, then Defence, then By position) and the points thrown away, about 2160 × 5900. Styled on stats-site screenshots the owner liked.
+- League > Records: streaks table and all five record lists.
+- League > Odds: everyone's odds, plus prizes, forfeits and weekly punishments. The finishing places grid keeps its own wide picture.
+- Moves > Trades: the trading table, most one-sided trades and biggest turnarounds.
+
+Single-section pages (league table, form, waivers, draft views) don't need one: their section's Share already is the whole page.
 
 A card with `wide: true` is drawn landscape, twice the usual width and only as tall as it needs, for big grids that would be unreadable squeezed onto a phone-shaped card (the finishing places grid, and the league and form tables, which show team and manager names, form chips, W/D/L, +/-, points scored and points like the site). A table cell's `form` draws W/D/L chips; a `sub` on the name cell puts a grey line under the name and centres the rest of the row.

@@ -16,7 +16,8 @@ import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
 import { ScoringView } from "./ScoringView";
-import { ShareButton } from "./ShareButton";
+import { PageShare, ShareButton } from "./ShareButton";
+import type { ShareBlock } from "../../shared/share";
 import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
@@ -331,13 +332,65 @@ function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null
   const order = useMemo(() => computeStandings(data.league).map((r) => r.entryId), [data]);
   const sorted = [...st].sort((x, y) => order.indexOf(x.entryId) - order.indexOf(y.entryId));
   const last = lastFinishedEvent(data.league);
-  const recordRows = (rows: Score[], show: (r: Score) => string) =>
+  const recordRows = (rows: Score[], show: (r: Score) => string, n = 3) =>
     linesRows(
-      rows.slice(0, 3).map((r) => ({ id: r.entryId, label: `${who(data, r.entryId)} · GW${r.event}`, value: show(r) })),
+      rows.slice(0, n).map((r) => ({ id: r.entryId, label: `${who(data, r.entryId)} · GW${r.event}`, value: show(r) })),
       myTeam,
     );
+  const streaksTable: ShareBlock = {
+    kind: "table",
+    columns: ["Manager", "Now", "Best W", "Unbeaten", "Worst L"],
+    strong: 1,
+    rows: sorted.map((s) => ({
+      mine: s.entryId === myTeam,
+      cells: [
+        who(data, s.entryId),
+        s.currentType
+          ? { text: `${s.current}${s.currentType}`, tone: s.currentType === "W" ? "good" : s.currentType === "L" ? "bad" : undefined }
+          : "–",
+        String(s.longestWin),
+        String(s.longestUnbeaten),
+        String(s.longestLoss),
+      ],
+    })),
+    note: "Unbeaten counts draws too. Worst L is the longest losing run.",
+  };
+  const vs = (r: Score) => data.labels.get(r.opponent) ?? "someone";
+  const recordLines = (n: number): ShareBlock[] => [
+    { kind: "lines", title: "Highest scores", rows: recordRows(rec.highest, (r) => String(r.score), n) },
+    { kind: "lines", title: "Lowest scores", rows: recordRows(rec.lowest, (r) => String(r.score), n) },
+    { kind: "lines", title: "Biggest wins", rows: recordRows(rec.biggestWins, (r) => `${r.score}–${r.against}`, n) },
+    {
+      kind: "lines",
+      title: "Lowest winning scores",
+      rows: linesRows(rec.lowestWinning.slice(0, n).map((r) => ({ id: r.entryId, label: `${who(data, r.entryId)} beat ${vs(r)} · GW${r.event}`, value: String(r.score) })), myTeam),
+    },
+    {
+      kind: "lines",
+      title: "Highest losing scores",
+      rows: linesRows(rec.highestLosing.slice(0, n).map((r) => ({ id: r.entryId, label: `${who(data, r.entryId)} lost to ${vs(r)} · GW${r.event}`, value: String(r.score) })), myTeam),
+    },
+  ];
   return (
     <>
+      {last > 0 && (
+        <PageShare
+          what="the streaks and records"
+          card={() => {
+            const lines = recordLines(5);
+            return sectionCard(data, {
+              title: "Streaks and records",
+              subtitle: `This season, to GW${last}`,
+              wide: true,
+              blocks: [{ kind: "columns", weights: [1.25, 1], columns: [[{ ...streaksTable, compact: true } as ShareBlock, lines[3]], [lines[0], lines[1], lines[2], lines[4]]] }],
+              caption: rec.highest[0]
+                ? `Streaks and records: highest score ${rec.highest[0].score} by ${who(data, rec.highest[0].entryId)} in GW${rec.highest[0].event}.`
+                : "Streaks and records.",
+              file: `records-all-gw${last}`,
+            });
+          }}
+        />
+      )}
       <section>
         <SectionHead title="Streaks">
           {last > 0 && (
@@ -347,26 +400,7 @@ function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null
                 sectionCard(data, {
                   title: "Streaks",
                   subtitle: `After GW${last}`,
-                  blocks: [
-                    {
-                      kind: "table",
-                      columns: ["Manager", "Now", "Best W", "Unbeaten", "Worst L"],
-                      strong: 1,
-                      rows: sorted.map((s) => ({
-                        mine: s.entryId === myTeam,
-                        cells: [
-                          who(data, s.entryId),
-                          s.currentType
-                            ? { text: `${s.current}${s.currentType}`, tone: s.currentType === "W" ? "good" : s.currentType === "L" ? "bad" : undefined }
-                            : "–",
-                          String(s.longestWin),
-                          String(s.longestUnbeaten),
-                          String(s.longestLoss),
-                        ],
-                      })),
-                      note: "Unbeaten counts draws too. Worst L is the longest losing run.",
-                    },
-                  ],
+                  blocks: [streaksTable],
                   caption: `Streaks after GW${last}.`,
                   file: `streaks-gw${last}`,
                 })
@@ -425,11 +459,7 @@ function RecordsView({ data, myTeam }: { data: LeagueData; myTeam: number | null
                 sectionCard(data, {
                   title: "Records",
                   subtitle: `This season, to GW${last}`,
-                  blocks: [
-                    { kind: "lines", title: "Highest scores", rows: recordRows(rec.highest, (r) => String(r.score)) },
-                    { kind: "lines", title: "Lowest scores", rows: recordRows(rec.lowest, (r) => String(r.score)) },
-                    { kind: "lines", title: "Biggest wins", rows: recordRows(rec.biggestWins, (r) => `${r.score}–${r.against}`) },
-                  ],
+                  blocks: recordLines(3).slice(0, 3),
                   caption: `League records: highest score ${rec.highest[0].score} by ${who(data, rec.highest[0].entryId)} in GW${rec.highest[0].event}.`,
                   file: `records-gw${last}`,
                 })

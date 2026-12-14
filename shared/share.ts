@@ -48,7 +48,8 @@ export type ShareBlock =
   | TableBlock
   | HeatBlock
   | BoardsBlock
-  | PillsBlock;
+  | PillsBlock
+  | ColumnsBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -247,6 +248,17 @@ export interface BoardRow {
   /** Bar length, 0 to 1. */
   fill: number;
   mine?: boolean;
+}
+
+/**
+ * Blocks side by side in equal columns, each column a stack, for whole-page
+ * pictures on wide cards. Columns are top aligned.
+ */
+export interface ColumnsBlock {
+  kind: "columns";
+  columns: ShareBlock[][];
+  /** How wide each column is relative to the others. Equal when left out. */
+  weights?: number[];
 }
 
 /** Rows of pills ("Ben -9"), each row with a label on the left: points thrown away. */
