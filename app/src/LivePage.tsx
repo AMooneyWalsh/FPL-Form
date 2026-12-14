@@ -35,10 +35,10 @@ import { linesRows, sectionCard } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
 export const LIVE_VIEWS = [
-  { id: "matches", label: "Matches" },
-  { id: "table", label: "Table" },
-  { id: "bonus", label: "Bonus" },
-  { id: "fixtures", label: "Fixtures" },
+  { id: "matches", label: "Matches", hint: "This week's head to heads, as they happen" },
+  { id: "table", label: "Table", hint: "The league table as it stands right now" },
+  { id: "bonus", label: "Bonus", hint: "Bonus points and defensive contributions, match by match" },
+  { id: "fixtures", label: "Fixtures", hint: "This week's Premier League matches and who has players in them" },
 ] as const;
 export type LiveView = (typeof LIVE_VIEWS)[number]["id"];
 
@@ -965,12 +965,15 @@ function BonusCard({
   startOpen: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
+  // Everyone in the match, not just the bonus places (owner's request, Dec 2026).
+  const [everyone, setEveryone] = useState(false);
   const state = fxState(f) as Exclude<FxState, "upcoming">;
   const [tone, label] = STATE_TAGS[state];
   const winners = rows.filter((r) => r.bonus > 0);
   const line = Math.min(...winners.map((r) => r.bps));
   // While it's on, league players close enough to catch up are worth watching. After full time, only the bonus counts.
-  const shown = rows.filter((r) => r.bonus > 0 || (state === "live" && ctx.owners.has(r.element) && r.bps >= line - NEAR_BONUS));
+  const short = rows.filter((r) => r.bonus > 0 || (state === "live" && ctx.owners.has(r.element) && r.bps >= line - NEAR_BONUS));
+  const shown = everyone ? rows : short;
   const dcShown = state === "live" ? defcons : defcons.filter((r) => r.earned);
   const name = (id: number) => ctx.data.players.get(id)?.name ?? String(id);
   return (
@@ -1008,6 +1011,11 @@ function BonusCard({
               ))}
             </tbody>
           </table>
+          {rows.length > short.length && (
+            <button type="button" className="link lv-bonus-all" onClick={() => setEveryone((v) => !v)} aria-expanded={everyone}>
+              {everyone ? "Show just the bonus places" : `Show all ${rows.length} players' BPS`}
+            </button>
+          )}
           <DefconList rows={dcShown} points={points} ctx={ctx} empty={state === "live" ? "Nobody close yet." : "Nobody earned it."} />
         </>
       )}

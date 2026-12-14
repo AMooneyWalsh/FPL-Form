@@ -1,4 +1,4 @@
-# Expected points (League > Luck, second layer)
+# Expected points (Stats > Luck, second layer)
 
 Owner's request (14 Dec 2026): a second layer of luck based on expected points.
 

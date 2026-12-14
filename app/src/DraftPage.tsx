@@ -8,12 +8,12 @@ import { ShareButton } from "./ShareButton";
 import { linesRows, sectionCard, signed, toneOf } from "./shareCards";
 
 export const DRAFT_VIEWS = [
-  { id: "grades", label: "Grades" },
-  { id: "picks", label: "Steals & busts" },
-  { id: "no-moves", label: "Original squads" },
-  { id: "origins", label: "Point sources" },
-  { id: "redraft", label: "Redraft" },
-  { id: "day", label: "Draft day" },
+  { id: "grades", label: "Grades", hint: "How everyone's draft has aged" },
+  { id: "picks", label: "Steals & busts", hint: "The best and worst picks of the draft" },
+  { id: "no-moves", label: "Original squads", hint: "The table if nobody had made a single move" },
+  { id: "origins", label: "Point sources", hint: "Points from drafted, traded and waiver players" },
+  { id: "redraft", label: "Redraft", hint: "The draft done again with hindsight" },
+  { id: "day", label: "Draft day", hint: "Pick times, slow pickers and auto picks" },
 ] as const;
 export type DraftView = (typeof DRAFT_VIEWS)[number]["id"];
 

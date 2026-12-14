@@ -11,14 +11,10 @@ import { SearchButton } from "./Search";
 import { Styleguide } from "./Styleguide";
 import { PlayerPage } from "./PlayersPage";
 import { MOVES_VIEWS, MovesPage } from "./MovesPage";
+import { MenuButton, SITE, type PageId } from "./SiteMenu";
+import { STATS_VIEWS, StatsPage } from "./StatsPage";
 
-const PAGES = [
-  { id: "live", label: "Live" },
-  { id: "league", label: "League" },
-  { id: "moves", label: "Moves" },
-  { id: "draft", label: "Draft" },
-] as const;
-type PageId = (typeof PAGES)[number]["id"];
+const PAGES = SITE;
 /** Pages without a tab of their own, reached by tapping a name. */
 type DetailId = "player" | "manager" | "styleguide";
 interface Route {
@@ -34,6 +30,8 @@ function routeFromHash(): Route {
   // Old links (#/table, #/trades, #/waivers, #/players) still work.
   if (first === "table") return { page: "league", sub: "table" };
   if (first === "trades" || first === "waivers" || first === "players") return { page: "moves", sub: first };
+  // Luck, Records, Scoring and Injuries moved from League to Stats (Dec 2026).
+  if (first === "league" && STATS_VIEWS.some((v) => v.id === second)) return { page: "stats", sub: second };
   if (first === "player" || first === "manager" || first === "styleguide") return { page: first, sub: second };
   const page = PAGES.find((p) => p.id === first)?.id;
   return { page, sub: second };
@@ -72,6 +70,7 @@ export function App() {
           <h1>{ready?.league.league.name ?? "Drafty In Here"}</h1>
           {ready && (
             <div className="masthead-tools">
+              <MenuButton page={page} sub={sub} />
               <SearchButton data={ready} />
               {decided && <TeamPicker data={ready} value={myTeam} onChange={setMyTeam} compact />}
             </div>
@@ -138,6 +137,9 @@ export function App() {
             )}
             {page === "draft" && (
               <DraftPage data={ready} myTeam={myTeam} view={DRAFT_VIEWS.find((v) => v.id === sub)?.id ?? "grades"} />
+            )}
+            {page === "stats" && (
+              <StatsPage data={ready} myTeam={myTeam} view={STATS_VIEWS.find((v) => v.id === sub)?.id ?? "luck"} />
             )}
             {page === "league" && (
               <LeaguePage data={ready} myTeam={myTeam} view={LEAGUE_VIEWS.find((v) => v.id === sub)?.id ?? "table"} />

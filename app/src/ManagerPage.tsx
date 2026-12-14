@@ -408,7 +408,7 @@ function SeasonSummary({
           : `${mine ? "You've" : "They've"} been ${luckWord}: ${s.luck.value > 0 ? "won" : "lost"} ${Math.abs(round1(s.luck.value))} more ${Math.abs(round1(s.luck.value)) === 1 ? "game" : "games"} than ${mine ? "your" : "their"} scores deserved.`}
         {s.luck.luckyWins.length > 0 && ` Won with a below-average score in ${gws(s.luck.luckyWins)}.`}
         {s.luck.unluckyLosses.length > 0 && ` Lost with an above-average score in ${gws(s.luck.unluckyLosses)}.`}{" "}
-        <a className="link" href="#/league/luck">
+        <a className="link" href="#/stats/luck">
           Luck table
         </a>
       </p>

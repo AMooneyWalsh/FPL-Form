@@ -86,13 +86,19 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
-### League > Scoring (14 Dec)
+### Stats tab and side menu (14 Dec)
+
+- League had grown to ten sections, so Luck, Records, Scoring and Injuries moved to a new Stats tab (owner's pick). Old `#/league/luck` style links redirect in `App.tsx`.
+- ☰ menu in the header (`SiteMenu.tsx`): every page with a one-line hint, current page marked. Closes on Escape, backdrop tap, picking a page, or any page change.
+- Live > Bonus: each match card has "Show all N players' BPS" to see everyone in that fixture, not just the bonus places.
+
+### Stats > Scoring (14 Dec)
 
 - Points by action for every manager: goals, assists, clean sheets, saves, penalty saves, defensive contributions, minutes, bonus, plus "Points thrown away" (goals conceded, cards, own goals, missed pens). Owner's idea, from screenshots of another site.
 - `/api/points/{n}` (worker `servePoints`) trims FPL's `event/{n}/live` `explain` to points per action per player; finished weeks are kept for good. `shared/scoring.ts` adds them up for the XI that counted (after auto-subs), so totals equal real scores. `scripts/regression.ts` checks that for every gameweek.
 - Also points by position (GK/DEF/MID/FWD of the XI that counted, from `Gameweek.points`, positions from `/api/players`).
-- League > Luck has a second layer, "Expected points": the table replayed on expected scores built from FPL's xG, xA and xGC (`docs/expected-points.md`). FPL has no past expected points of its own.
-- League > Injuries: flagged players now, and games regulars missed all season (`docs/injuries.md`).
+- Stats > Luck has a second layer, "Expected points": the table replayed on expected scores built from FPL's xG, xA and xGC (`docs/expected-points.md`). FPL has no past expected points of its own.
+- Stats > Injuries: flagged players now, and games regulars missed all season (`docs/injuries.md`).
 - "Share this page" (`PageShare`) on Scoring, Records, Odds, Trades, Luck and Injuries: one wide picture of the whole page. See `docs/share-cards.md`.
 
 ### Your week strip (8 Nov)
