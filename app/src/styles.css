@@ -3587,3 +3587,106 @@ button.link.share-close {
     box-shadow: 0 0 0 3px var(--mine-edge);
   }
 }
+
+/* League > Scoring: points by action. Bars are plus points (good); yours is purple. */
+.lb-hint {
+  margin: 0 0 var(--sp-2);
+}
+
+.lb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 7em) 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+
+.lb-row.is-mine {
+  background: var(--mine);
+}
+
+.lb-place {
+  color: var(--muted);
+  text-align: right;
+}
+
+.lb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-track {
+  height: var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.lb-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--good);
+}
+
+.lb-row.is-mine .lb-fill {
+  background: var(--mine-edge);
+}
+
+.lb-value {
+  min-width: 3em;
+  text-align: right;
+  line-height: 1.2;
+}
+
+.lb-value strong {
+  display: block;
+}
+
+.lb-count {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.lb-more {
+  padding-bottom: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.loss-group + .loss-group {
+  margin-top: var(--sp-3);
+}
+
+.loss-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.loss-pill {
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.loss-pill.is-mine {
+  border-color: var(--mine-edge);
+}
+
+.loss-pill .pts-neg {
+  font-weight: 700;
+}

@@ -3,6 +3,7 @@
 // copy when FPL is down. See docs/architecture.md.
 
 import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
+import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
 import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayersPayload, SquadRules, UpcomingFixture } from "../shared/types";
 
@@ -100,6 +101,10 @@ export default {
     if (liveMatch) {
       return serveLive(Number(liveMatch[1]), env, ctx);
     }
+    const pointsMatch = /^points\/(\d{1,2})$/.exec(name);
+    if (pointsMatch) {
+      return servePoints(Number(pointsMatch[1]), env, ctx);
+    }
     const sheetsMatch = /^teamsheets\/(\d{1,2})$/.exec(name);
     if (sheetsMatch) {
       return serveTeamSheets(Number(sheetsMatch[1]), env, ctx);
@@ -150,6 +155,34 @@ async function serveGameweek(event: number, env: Env, ctx: ExecutionContext): Pr
       league.league_entries.forEach((e, i) => (byEntry[e.entry_id] = JSON.parse(picks[i]) as RawPicks));
       return JSON.stringify(buildGameweek(event, JSON.parse(live) as RawLive, byEntry));
     }, isOver);
+  });
+}
+
+/**
+ * Each player's points for one gameweek split by action (goals, assists,
+ * cards...), for League > Scoring. One call to FPL; past gameweeks kept for good.
+ */
+async function servePoints(event: number, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const key = `${env.LEAGUE_ID}:points:${event}`;
+  const final = await readFinal(key, env);
+  if (final) return envelope(final, false, HOUR);
+
+  return respond(async () => {
+    const game = JSON.parse(
+      (await cached(`${env.LEAGUE_ID}:game`, ROUTES.game.ttl, env, ctx, () => fetchUpstream("game"))).value.body,
+    ) as GameStatus;
+    if (event < 1 || event > game.current_event) {
+      throw new NotFound("That gameweek hasn't started yet.");
+    }
+    const isOver = event < game.current_event;
+    return cached(
+      key,
+      isOver ? FOREVER : 2 * MINUTE,
+      env,
+      ctx,
+      async () => JSON.stringify(toPointsBreakdown(event, JSON.parse(await fetchUpstream(`event/${event}/live`)) as RawExplainLive)),
+      isOver,
+    );
   });
 }
 

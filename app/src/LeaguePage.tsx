@@ -15,6 +15,7 @@ import { OddsView } from "./OddsPage";
 import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
+import { ScoringView } from "./ScoringView";
 import { ShareButton } from "./ShareButton";
 import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
@@ -27,6 +28,7 @@ export const LEAGUE_VIEWS = [
   { id: "luck", label: "Luck" },
   { id: "h2h", label: "Head to head" },
   { id: "records", label: "Records" },
+  { id: "scoring", label: "Scoring" },
   { id: "odds", label: "Odds" },
 ] as const;
 export type LeagueView = (typeof LEAGUE_VIEWS)[number]["id"];
@@ -42,6 +44,7 @@ export function LeaguePage({ data, myTeam, view }: { data: LeagueData; myTeam: n
       {view === "luck" && <LuckView data={data} myTeam={myTeam} />}
       {view === "h2h" && <RivalryView data={data} myTeam={myTeam} />}
       {view === "records" && <RecordsView data={data} myTeam={myTeam} />}
+      {view === "scoring" && <ScoringView data={data} myTeam={myTeam} />}
       {view === "odds" && <OddsView data={data} myTeam={myTeam} />}
     </>
   );

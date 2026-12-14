@@ -7,6 +7,7 @@ import { bonusTable, leagueOwners, liveMatches, toLiveGameweek, type LivePicks, 
 import { cancelReversals, playerJourney, Seasons, tradeLedger, tradeTimeline, tradeVerdicts, waiverBattles, waiverRecord } from "../shared/moves";
 import { finishedGameweeks, gameweekRecap, recapWords } from "../shared/recap";
 import { fixtureLuck, positionsByGameweek, records, streaks } from "../shared/results";
+import { scoringTable, toPointsBreakdown, type PointsBreakdown } from "../shared/scoring";
 import { computeStandings } from "../shared/standings";
 import type { DraftChoice, GameStatus, LeagueDetails, PlayersPayload, Trade, Transaction } from "../shared/types";
 import { trimPlayers } from "../worker/index";
@@ -45,6 +46,7 @@ check(
 
 // Every gameweek's squads reproduce every H2H score.
 const gws = [];
+const breakdowns: PointsBreakdown[] = [];
 const info = new Map<number, PlayerInfo>(players.map((p) => [p.id, { position: p.position, teamId: p.teamId }]));
 for (let gw = 1; gw <= game.current_event; gw++) {
   const [live, ...picks] = await Promise.all([get(`event/${gw}/live`), ...entries.map((e) => get(`entry/${e}/event/${gw}`))]);
@@ -52,6 +54,12 @@ for (let gw = 1; gw <= game.current_event; gw++) {
   entries.forEach((e, i) => (byEntry[e] = JSON.parse(picks[i])));
   const g = buildGameweek(gw, JSON.parse(live) as RawLive, byEntry);
   gws.push(g);
+  const b = toPointsBreakdown(gw, JSON.parse(live));
+  breakdowns.push(b);
+  check(
+    scoringTable([g], [b]).every((r) => r.total === squadScore(g, r.entryId)),
+    `GW${gw}: points by action add up to every manager's score`,
+  );
   const toEntry = new Map(league.league_entries.map((e) => [e.id, e.entry_id]));
   const matches = league.matches.filter((m) => m.event === gw && m.finished);
   check(
