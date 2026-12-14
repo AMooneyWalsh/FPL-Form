@@ -3695,5 +3695,10 @@ button.link.share-close {
 .page-share {
   display: flex;
   justify-content: flex-end;
-  margin: var(--sp-3) 0 0;
+  margin: var(--sp-3) 0 var(--sp-2);
+}
+
+/* League > Injuries: player names in a row, each with its flag. */
+.injury-list {
+  white-space: nowrap;
 }

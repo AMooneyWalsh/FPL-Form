@@ -16,8 +16,10 @@ import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
 import { ScoringView } from "./ScoringView";
+import { InjuriesView } from "./InjuriesView";
+import { ExpectedLuck, expectedLuckBlock, useExpectedLuck } from "./ExpectedLuck";
 import { PageShare, ShareButton } from "./ShareButton";
-import type { ShareBlock } from "../../shared/share";
+import type { ShareBlock, TableBlock } from "../../shared/share";
 import { linesRows, sectionCard, signed, standingsCard, toneOf, who } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
@@ -30,6 +32,7 @@ export const LEAGUE_VIEWS = [
   { id: "h2h", label: "Head to head" },
   { id: "records", label: "Records" },
   { id: "scoring", label: "Scoring" },
+  { id: "injuries", label: "Injuries" },
   { id: "odds", label: "Odds" },
 ] as const;
 export type LeagueView = (typeof LEAGUE_VIEWS)[number]["id"];
@@ -46,6 +49,7 @@ export function LeaguePage({ data, myTeam, view }: { data: LeagueData; myTeam: n
       {view === "h2h" && <RivalryView data={data} myTeam={myTeam} />}
       {view === "records" && <RecordsView data={data} myTeam={myTeam} />}
       {view === "scoring" && <ScoringView data={data} myTeam={myTeam} />}
+      {view === "injuries" && <InjuriesView data={data} myTeam={myTeam} />}
       {view === "odds" && <OddsView data={data} myTeam={myTeam} />}
     </>
   );
@@ -206,12 +210,47 @@ function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
   const best = Math.max(...rows.map((r) => r.luck));
   const worst = Math.min(...rows.map((r) => r.luck));
   const names = (luck: number) => rows.filter((r) => r.luck === luck).map((r) => data.labels.get(r.entryId)).join(", ");
+  const xRows = useExpectedLuck(data, from, last);
+  const range = from === 1 ? `All season, to GW${last}` : `GW${from} to GW${last}`;
+  const fixtureTable = (): TableBlock => ({
+    kind: "table",
+    title: "Fixture luck",
+    columns: ["Manager", "Exp W", "Won", "Luck"],
+    rows: [...rows]
+      .sort((a, b) => b.luck - a.luck)
+      .map((r) => ({
+        mine: r.entryId === myTeam,
+        cells: [data.labels.get(r.entryId) ?? "Someone", String(r.expectedWins), String(r.wins), { text: signed(r.luck), tone: toneOf(r.luck) }],
+      })),
+    note: "Exp W: weeks they beat the league's middle score. Luck is wins minus that.",
+  });
   if (rows.every((r) => r.played === 0)) {
     return <p className="notice">No results yet. Fixture luck starts after gameweek 1.</p>;
   }
 
   return (
     <>
+      <PageShare
+        what="both kinds of luck"
+        card={() =>
+          sectionCard(data, {
+            title: "Luck",
+            subtitle: range,
+            wide: true,
+            blocks: [
+              {
+                kind: "columns",
+                columns: [
+                  [fixtureTable()],
+                  Array.isArray(xRows) ? [{ ...expectedLuckBlock(data, xRows, myTeam), title: "Expected points table" } as ShareBlock] : [],
+                ],
+              },
+            ],
+            caption: `Luck: ${names(best)} the jammiest on fixtures (${signed(best)}).`,
+            file: `luck-all-gw${from}-${last}`,
+          })
+        }
+      />
       <section>
         <SectionHead title="Fixture luck">
           <ShareButton
@@ -219,20 +258,8 @@ function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
             card={() =>
               sectionCard(data, {
                 title: "Fixture luck",
-                subtitle: from === 1 ? `All season, to GW${last}` : `GW${from} to GW${last}`,
-                blocks: [
-                  {
-                    kind: "table",
-                    columns: ["Manager", "Exp W", "Won", "Luck"],
-                    rows: [...rows]
-                      .sort((a, b) => b.luck - a.luck)
-                      .map((r) => ({
-                        mine: r.entryId === myTeam,
-                        cells: [data.labels.get(r.entryId) ?? "Someone", String(r.expectedWins), String(r.wins), { text: signed(r.luck), tone: toneOf(r.luck) }],
-                      })),
-                    note: "Exp W: weeks they beat the league's middle score. Luck is wins minus that.",
-                  },
-                ],
+                subtitle: range,
+                blocks: [{ ...fixtureTable(), title: undefined }],
                 caption: `Fixture luck: ${names(best)} the jammiest (${signed(best)}), ${names(worst)} the most robbed (${worst}).`,
                 file: `luck-gw${from}-${last}`,
               })
@@ -293,6 +320,7 @@ function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | null })
         </ScrollTable>
         <p className="hint">"Avg vs" is the average score of their opponents each week.</p>
       </section>
+      <ExpectedLuck data={data} myTeam={myTeam} rows={xRows} range={range} />
       <section>
         <SectionHead title="Week by week">
           <ManagerSelect data={data} value={shown.entryId} onChange={setWho} label="Whose weeks" />
