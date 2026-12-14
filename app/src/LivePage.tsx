@@ -23,7 +23,7 @@ import {
   type SheetSpot,
   weekStanding,
 } from "../../shared/live";
-import { matchCard } from "../../shared/share";
+import { matchCard, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
 import type { Envelope, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
@@ -31,7 +31,7 @@ import { ordinal } from "../../shared/recap";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
-import { linesRows, sectionCard } from "./shareCards";
+import { linesRows, sectionCard, signed } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 
 export const LIVE_VIEWS = [
@@ -381,6 +381,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
           <ShareButton
             what={`${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
             card={() => matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data))}
+            full={() => matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data), true)}
           />
         </div>
       )}
@@ -760,13 +761,10 @@ function Breakdown({ p }: { p: LivePlayer }) {
 function Performers({ ctx }: { ctx: Ctx }) {
   const { best, benched } = useMemo(() => topPerformers(ctx.matches, 5), [ctx.matches]);
   if (best.length === 0) return null;
-  return (
-    <section>
-      <SectionHead title="Stars and regrets">
-        <ShareButton
-          what={`gameweek ${ctx.gw.event}'s stars and regrets`}
-          card={() => {
+  const starsCard = (full: boolean) => {
             const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
+            // Full: the top 15 each way rather than 5, side by side on a wide card.
+            const lists = full ? topPerformers(ctx.matches, 15) : { best, benched };
             const rows = (list: Performer[]) =>
               linesRows(
                 list.map((r) => ({ id: r.entryId, label: `${ctx.data.players.get(r.element)?.name ?? "Someone"} (${name(r.entryId)})`, value: String(r.points) })),
@@ -778,14 +776,22 @@ function Performers({ ctx }: { ctx: Ctx }) {
               title: "Stars and regrets",
               subtitle: `Gameweek ${ctx.gw.event}`,
               tag: live ? { text: "Live", tone: "live", outline: true } : undefined,
-              blocks: [
-                { kind: "lines", title: "Top scorers", rows: rows(best) },
-                ...(benched.length ? [{ kind: "lines" as const, title: "Left on the bench", rows: rows(benched) }] : []),
-              ],
+              wide: full,
+              blocks: (full ? (x: ShareBlock[]) => [{ kind: "columns" as const, columns: x.map((b) => [b]) }] : (x: ShareBlock[]) => x)([
+                { kind: "lines", title: "Top scorers", rows: rows(lists.best) },
+                ...(lists.benched.length ? [{ kind: "lines" as const, title: "Left on the bench", rows: rows(lists.benched) }] : []),
+              ]),
               caption: `GW${ctx.gw.event} star: ${ctx.data.players.get(star.element)?.name ?? "Someone"} with ${star.points} for ${name(star.entryId)}.`,
-              file: `stars-gw${ctx.gw.event}`,
+              file: `stars-gw${ctx.gw.event}${full ? "-full" : ""}`,
             });
-          }}
+  };
+  return (
+    <section>
+      <SectionHead title="Stars and regrets">
+        <ShareButton
+          what={`gameweek ${ctx.gw.event}'s stars and regrets`}
+          card={() => starsCard(false)}
+          full={() => starsCard(true)}
         />
       </SectionHead>
       <div className="two-col">
@@ -839,6 +845,36 @@ function TableView({ ctx }: { ctx: Ctx }) {
       week.set(m.awayEntry, { score: m.away.score, against: m.home.score });
     }
   }
+  /** Full adds each record, difference and points scored. */
+  const liveTableCard = (full: boolean) =>
+    sectionCard(data, {
+      title: phase === "live" ? "Live table" : `Table after GW${gw.event}`,
+      subtitle: phase === "live" ? `If gameweek ${gw.event} ended now` : `Gameweek ${gw.event}`,
+      tag: phase === "live" ? { text: "Live", tone: "live", outline: true } : undefined,
+      wide: full,
+      blocks: [
+        {
+          kind: "table",
+          columns: full ? ["Manager", "GW", "W-D-L", "+/-", "Scored", "Pts"] : ["Manager", "GW", "Pts"],
+          rows: ctx.table.map((r) => {
+            const moved = moves.get(r.entryId) ?? 0;
+            const wk = week.get(r.entryId);
+            const res = wk ? (wk.score > wk.against ? "good" : wk.score < wk.against ? "bad" : undefined) : undefined;
+            return {
+              mine: r.entryId === myTeam,
+              cells: [
+                `${r.rank}  ${data.labels.get(r.entryId) ?? "Someone"}${moved > 0 ? `  ▲${moved}` : moved < 0 ? `  ▼${-moved}` : ""}`,
+                { text: wk ? `${wk.score}-${wk.against}` : "–", tone: res },
+                ...(full ? [`${r.won}-${r.drawn}-${r.lost}`, signed(r.pointsFor - r.pointsAgainst), String(r.pointsFor)] : []),
+                String(r.total),
+              ],
+            };
+          }),
+        },
+      ],
+      caption: `${phase === "live" ? "Live table" : `Table after GW${gw.event}`}: ${data.labels.get(ctx.table[0]?.entryId ?? 0) ?? "Someone"} top.`,
+      file: `${phase === "live" ? "live-table" : "table"}-gw${gw.event}${full ? "-full" : ""}`,
+    });
   return (
     <section>
       <SectionHead title={phase === "upcoming" ? `Table before gameweek ${gw.event}` : phase === "live" ? "Live table" : `Table after gameweek ${gw.event}`}>
@@ -846,34 +882,8 @@ function TableView({ ctx }: { ctx: Ctx }) {
         {phase !== "upcoming" && (
           <ShareButton
             what="the table"
-            card={() =>
-              sectionCard(data, {
-                title: phase === "live" ? "Live table" : `Table after GW${gw.event}`,
-                subtitle: phase === "live" ? `If gameweek ${gw.event} ended now` : `Gameweek ${gw.event}`,
-                tag: phase === "live" ? { text: "Live", tone: "live", outline: true } : undefined,
-                blocks: [
-                  {
-                    kind: "table",
-                    columns: ["Manager", "GW", "Pts"],
-                    rows: ctx.table.map((r) => {
-                      const moved = moves.get(r.entryId) ?? 0;
-                      const wk = week.get(r.entryId);
-                      const res = wk ? (wk.score > wk.against ? "good" : wk.score < wk.against ? "bad" : undefined) : undefined;
-                      return {
-                        mine: r.entryId === myTeam,
-                        cells: [
-                          `${r.rank}  ${data.labels.get(r.entryId) ?? "Someone"}${moved > 0 ? `  ▲${moved}` : moved < 0 ? `  ▼${-moved}` : ""}`,
-                          { text: wk ? `${wk.score}-${wk.against}` : "–", tone: res },
-                          String(r.total),
-                        ],
-                      };
-                    }),
-                  },
-                ],
-                caption: `${phase === "live" ? "Live table" : `Table after GW${gw.event}`}: ${data.labels.get(ctx.table[0]?.entryId ?? 0) ?? "Someone"} top.`,
-                file: `${phase === "live" ? "live-table" : "table"}-gw${gw.event}`,
-              })
-            }
+            card={() => liveTableCard(false)}
+            full={() => liveTableCard(true)}
           />
         )}
       </SectionHead>

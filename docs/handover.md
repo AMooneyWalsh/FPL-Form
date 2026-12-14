@@ -86,6 +86,10 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
+### Share: phone size or full data (14 Dec)
+
+- Every Share button with more to show offers "Phone size" (the old picture) or "Full data" (everything, often a wide picture). See `docs/share-cards.md`.
+
 ### Stats tab and side menu (14 Dec)
 
 - League had grown to ten sections, so Luck, Records, Scoring and Injuries moved to a new Stats tab (owner's pick). Old `#/league/luck` style links redirect in `App.tsx`.

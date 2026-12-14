@@ -21,14 +21,20 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
   );
   const player = (id: number) => data.players.get(id)?.name ?? "Someone";
 
-  const nowTable = (): TableBlock => ({
+  /** Full names every flagged player and his chance of missing, not just the first three. */
+  const nowTable = (full = false): TableBlock => ({
     kind: "table",
     title: "Right now",
     columns: ["Manager", "Out", "Doubt", "Pts/wk"],
     rows: now.map((r, i) => ({
       mine: r.entryId === myTeam,
       cells: [
-        { text: `${i + 1}  ${who(data, r.entryId)}`, sub: r.players.length ? `     ${r.players.slice(0, 3).map((p) => p.player.name).join(", ")}` : undefined },
+        {
+          text: `${i + 1}  ${who(data, r.entryId)}`,
+          sub: r.players.length
+            ? `     ${(full ? r.players : r.players.slice(0, 3)).map((p) => (full ? `${p.player.name} ${p.missChance >= 1 ? "out" : `${Math.round(p.missChance * 100)}% to miss`}` : p.player.name)).join(", ")}`
+            : undefined,
+        },
         String(r.out),
         String(r.doubtful),
         { text: one(r.impact), tone: r.impact > 0 ? "bad" : undefined },
@@ -36,14 +42,18 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
     })),
     note: "Pts/wk: the points a game those players usually score, times the chance they miss the next one.",
   });
-  const seasonTable = (rows: MissedRow[]): TableBlock => ({
+  /** Full names everyone who missed games, not just the two who missed most. */
+  const seasonTable = (rows: MissedRow[], full = false): TableBlock => ({
     kind: "table",
     title: "Season so far",
     columns: ["Manager", "Missed", "Pts lost"],
     rows: rows.map((r, i) => ({
       mine: r.entryId === myTeam,
       cells: [
-        { text: `${i + 1}  ${who(data, r.entryId)}`, sub: r.players.length ? `     ${r.players.slice(0, 2).map((p) => `${player(p.element)} ${p.games}`).join(", ")}` : undefined },
+        {
+          text: `${i + 1}  ${who(data, r.entryId)}`,
+          sub: r.players.length ? `     ${(full ? r.players : r.players.slice(0, 2)).map((p) => `${player(p.element)} ${p.games}`).join(", ")}` : undefined,
+        },
         String(r.missed),
         { text: String(Math.round(r.pointsLost)), tone: r.pointsLost > 0 ? "bad" : undefined },
       ],
@@ -59,10 +69,19 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
           sectionCard(data, {
             title: "Injury impact",
             subtitle: last > 0 ? `Now, and the season to GW${last}` : "Right now",
-            wide: true,
-            blocks: [{ kind: "columns", columns: [[nowTable()], season ? [seasonTable(season)] : []] }],
+            blocks: [nowTable(), ...(season ? [seasonTable(season)] : [])],
             caption: now[0] && now[0].impact > 0 ? `Injury impact: ${who(data, now[0].entryId)} hit hardest right now.` : "Injury impact.",
             file: "injuries-all",
+          })
+        }
+        full={() =>
+          sectionCard(data, {
+            title: "Injury impact",
+            subtitle: last > 0 ? `Now, and the season to GW${last}` : "Right now",
+            wide: true,
+            blocks: [{ kind: "columns", columns: [[nowTable(true)], season ? [seasonTable(season, true)] : []] }],
+            caption: now[0] && now[0].impact > 0 ? `Injury impact: ${who(data, now[0].entryId)} hit hardest right now.` : "Injury impact.",
+            file: "injuries-all-full",
           })
         }
       />
@@ -77,6 +96,16 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
                 blocks: [{ ...nowTable(), title: undefined }],
                 caption: now[0] && now[0].impact > 0 ? `Injuries right now: ${who(data, now[0].entryId)} hit hardest.` : "Injuries right now.",
                 file: "injuries-now",
+              })
+            }
+            full={() =>
+              sectionCard(data, {
+                title: "Injuries right now",
+                subtitle: "Every flagged player in every squad",
+                wide: true,
+                blocks: [{ ...nowTable(true), title: undefined }],
+                caption: now[0] && now[0].impact > 0 ? `Injuries right now: ${who(data, now[0].entryId)} hit hardest.` : "Injuries right now.",
+                file: "injuries-now-full",
               })
             }
           />
@@ -103,6 +132,16 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
                   blocks: [{ ...seasonTable(season), title: undefined }],
                   caption: season[0] ? `Points lost to absences: ${who(data, season[0].entryId)} worst hit, about ${Math.round(season[0].pointsLost)} points.` : "Points lost to absences.",
                   file: `absences-gw${last}`,
+                })
+              }
+              full={() =>
+                sectionCard(data, {
+                  title: "Points lost to absences",
+                  subtitle: `Everyone who missed games, this season, to GW${last}`,
+                  wide: true,
+                  blocks: [{ ...seasonTable(season, true), title: undefined }],
+                  caption: season[0] ? `Points lost to absences: ${who(data, season[0].entryId)} worst hit, about ${Math.round(season[0].pointsLost)} points.` : "Points lost to absences.",
+                  file: `absences-gw${last}-full`,
                 })
               }
             />

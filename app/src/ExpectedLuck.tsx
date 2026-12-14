@@ -34,6 +34,30 @@ export function expectedLuckBlock(data: LeagueData, rows: XLuckRow[], myTeam: nu
   };
 }
 
+/** The expected table with every column the site shows, for wide pictures. */
+export function expectedLuckFullBlock(data: LeagueData, rows: XLuckRow[], myTeam: number | null): TableBlock {
+  const tone = (n: number) => (n > 0 ? ("good" as const) : n < 0 ? ("bad" as const) : undefined);
+  return {
+    kind: "table",
+    columns: ["Manager", "xPts", "Pts", "Luck", "xW-D-L", "W-D-L", "Scored", "Against"],
+    strong: 1,
+    rows: rows.map((r, i) => ({
+      mine: r.entryId === myTeam,
+      cells: [
+        `${i + 1}  ${who(data, r.entryId)}`,
+        String(r.xPoints),
+        String(r.points),
+        { text: signed(r.luck), tone: toneOf(r.luck) },
+        `${r.xWins}-${r.xDraws}-${r.xLosses}`,
+        `${r.wins}-${r.draws}-${r.losses}`,
+        { text: signedOne(r.finishing), tone: tone(r.finishing) },
+        { text: signedOne(r.opponents), tone: tone(-r.opponents) },
+      ],
+    })),
+    note: "xPts: league points on expected scores. Scored: your players' points minus their expected. Against: the same for the teams you played.",
+  };
+}
+
 export function ExpectedLuck({ data, myTeam, rows, range }: { data: LeagueData; myTeam: number | null; rows: XLuckRow[] | null | "error"; range: string }) {
   if (rows === "error") return <p className="notice error">Couldn't load the expected stats. Try again in a minute.</p>;
   if (rows === null) return <p className="hint">Loading expected points…</p>;
@@ -54,6 +78,16 @@ export function ExpectedLuck({ data, myTeam, rows, range }: { data: LeagueData; 
               blocks: [expectedLuckBlock(data, rows, myTeam)],
               caption: `Expected points table: ${names(best)} the luckiest (${signed(best)} league points), ${names(worst)} the unluckiest (${worst}).`,
               file: "expected-luck",
+            })
+          }
+          full={() =>
+            sectionCard(data, {
+              title: "Expected points table",
+              subtitle: range,
+              wide: true,
+              blocks: [expectedLuckFullBlock(data, rows, myTeam)],
+              caption: `Expected points table: ${names(best)} the luckiest (${signed(best)} league points), ${names(worst)} the unluckiest (${worst}).`,
+              file: "expected-luck-full",
             })
           }
         />

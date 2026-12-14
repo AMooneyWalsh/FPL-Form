@@ -69,7 +69,48 @@ export function standingsCard(
   });
 }
 
+/**
+ * The league (or form) table on a phone-shaped card: place and team with the
+ * manager under it, last five, difference and points. The full version is
+ * standingsCard.
+ */
+export function standingsPhoneCard(
+  data: LeagueData,
+  rows: StandingRow[],
+  myTeam: number | null,
+  o: { title: string; subtitle: string; file: string; caption?: string },
+): ShareCard {
+  const top = rows[0];
+  return sectionCard(data, {
+    title: o.title,
+    subtitle: o.subtitle,
+    blocks: [
+      {
+        kind: "table",
+        columns: ["Team", "Form", "+/-", "Pts"],
+        rows: rows.map((r) => ({
+          mine: r.entryId === myTeam,
+          cells: [
+            // Short manager names fit a phone card; team names would be cut to a word.
+            { text: `${r.rank}  ${who(data, r.entryId)}`, sub: `     ${r.teamName}` },
+            { text: "", form: r.results.slice(-5) },
+            signed(r.pointsFor - r.pointsAgainst),
+            String(r.total),
+          ],
+        })),
+      },
+    ],
+    caption: o.caption ?? (top ? `${o.title}, ${o.subtitle.toLowerCase()}: ${who(data, top.entryId)} top on ${top.total} points.` : o.title),
+    file: o.file,
+  });
+}
+
 /** Rows for a lines block, with the viewer's own team picked out. */
 export function linesRows(rows: (ShareRow & { id?: number })[], myTeam: number | null): ShareRow[] {
   return rows.map(({ id, ...r }) => ({ ...r, mine: id !== undefined && id === myTeam }));
+}
+
+/** Side-by-side columns stacked one under the other instead, for phone-sized cards. */
+export function stacked(blocks: ShareBlock[]): ShareBlock[] {
+  return blocks.flatMap((b) => (b.kind === "columns" ? stacked(b.columns.flat()) : [b]));
 }

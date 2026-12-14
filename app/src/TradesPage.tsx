@@ -5,7 +5,7 @@ import { Explainer, hashParams, Manager, nobody, PlayerName, Pts, replaceHashPar
 import type { LeagueData } from "./data";
 import { PageShare, ShareButton, shareNames } from "./ShareButton";
 import type { ShareBlock } from "../../shared/share";
-import { linesRows, sectionCard, signed, toneOf } from "./shareCards";
+import { linesRows, sectionCard, stacked, signed, toneOf } from "./shareCards";
 import { TradeNetwork } from "./TradeNetwork";
 import { biggestTurnarounds, TradeWeeks, Turnarounds } from "./TradeWeeks";
 
@@ -16,6 +16,7 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
   const shown =
     who === null ? verdicts : verdicts.filter((v) => v.offerer.entryId === who || v.receiver.entryId === who);
   const turnarounds = useMemo(() => biggestTurnarounds(verdicts, data), [verdicts, data]);
+  const allTurnarounds = useMemo(() => biggestTurnarounds(verdicts, data, 3, Infinity), [verdicts, data]);
   // Opening a trade from the turnarounds may first need the Show filter cleared,
   // so it waits until the cards have re-rendered.
   const [opening, setOpening] = useState<number | null>(null);
@@ -33,37 +34,41 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
     setOpening(id);
   }, [verdicts, setWho]);
 
-  const tradingTable = (): ShareBlock => ({
+  /** Full adds the points gained and given away that make up the net. */
+  const tradingTable = (full = false): ShareBlock => ({
     kind: "table",
-    columns: ["Manager", "Trades", "Won", "Lost", "Net"],
+    columns: full ? ["Manager", "Trades", "Won", "Lost", "Gained", "Given", "Net"] : ["Manager", "Trades", "Won", "Lost", "Net"],
     rows: ledger
       .filter((r) => r.trades > 0)
       .map((r) => ({
         mine: r.entryId === myTeam,
-        cells: [data.labels.get(r.entryId) ?? "Someone", String(r.trades), String(r.won), String(r.lost), { text: signed(r.net), tone: toneOf(r.net) }],
+        cells: [
+          data.labels.get(r.entryId) ?? "Someone",
+          String(r.trades),
+          String(r.won),
+          String(r.lost),
+          ...(full ? [String(Math.round(r.gained)), String(Math.round(r.given))] : []),
+          { text: signed(r.net), tone: toneOf(r.net) },
+        ],
       })),
     note: "Net: points from the players they got, minus points from the ones they gave away (starting XI only).",
   });
 
-  return (
-    <>
-      {verdicts.length > 0 && (
-        <PageShare
-          what="the trading season"
-          card={() => {
+  /** The whole page: phone size stacks the table and the lists; full is wide, with every column and the top 10. */
+  const tradingPage = (full: boolean) => {
             const name = (id: number) => data.labels.get(id) ?? "Someone";
-            const best = verdicts.filter((v) => v.winner !== null).sort((a, b) => b.margin - a.margin).slice(0, 5);
+            const best = verdicts.filter((v) => v.winner !== null).sort((a, b) => b.margin - a.margin).slice(0, full ? 10 : 5);
             const traded = ledger.filter((r) => r.trades > 0);
             return sectionCard(data, {
               title: "Trading so far",
               subtitle: `${verdicts.length} ${verdicts.length === 1 ? "trade" : "trades"}, after GW${data.seasons.lastEvent}`,
-              wide: true,
-              blocks: [
+              wide: full,
+              blocks: (full ? (x: ShareBlock[]) => x : stacked)([
                 {
                   kind: "columns",
                   weights: [1, 1.15],
                   columns: [
-                    [tradingTable()],
+                    [tradingTable(full)],
                     [
                       {
                         kind: "lines",
@@ -99,11 +104,19 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
                     ],
                   ],
                 },
-              ],
+              ]),
               caption: traded[0] ? `Trading so far: ${name(traded[0].entryId)} winning on ${signed(traded[0].net)}.` : "Trading so far.",
-              file: `trading-all-gw${data.seasons.lastEvent}`,
+              file: `trading-all-gw${data.seasons.lastEvent}${full ? "-full" : ""}`,
             });
-          }}
+  };
+
+  return (
+    <>
+      {verdicts.length > 0 && (
+        <PageShare
+          what="the trading season"
+          card={() => tradingPage(false)}
+          full={() => tradingPage(true)}
         />
       )}
       <section>
@@ -120,6 +133,17 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
                   blocks: [tradingTable()],
                   caption: `Who's winning at trading: ${name(traded[0].entryId)} on ${signed(traded[0].net)}.`,
                   file: "trading-table",
+                });
+              }}
+              full={() => {
+                const traded = ledger.filter((r) => r.trades > 0);
+                return sectionCard(data, {
+                  title: "Who's winning at trading",
+                  subtitle: `${verdicts.length} ${verdicts.length === 1 ? "trade" : "trades"} so far`,
+                  wide: true,
+                  blocks: [tradingTable(true)],
+                  caption: `Who's winning at trading: ${data.labels.get(traded[0].entryId) ?? "Someone"} on ${signed(traded[0].net)}.`,
+                  file: "trading-table-full",
                 });
               }}
             />
@@ -190,6 +214,7 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
 
       <Turnarounds
         rows={turnarounds}
+        all={allTurnarounds}
         data={data}
         myTeam={myTeam}
         onOpen={(id) => {

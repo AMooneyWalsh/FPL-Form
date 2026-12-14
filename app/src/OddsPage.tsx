@@ -80,16 +80,17 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
   const selfieTally = [...tally].sort((a, b) => b[1] - a[1]);
   const nextGw = nextEventToPlay(data.league);
 
-  const prizeBlocks = (): ShareBlock[] => {
+  /** Each prize and forfeit with its favourite and the next one (full: the next two). */
+  const prizeBlocks = (full = false): ShareBlock[] => {
     const pick = (o: OddsRow | undefined, get: (o: OddsRow) => number) => (o ? `${who(data, o.entryId)} ${pct(get(o))}` : "–");
     const row = (label: string, get: (o: OddsRow) => number) => {
-      const [first, second] = top3(get);
-      return { mine: first?.entryId === myTeam, cells: [label, pick(first, get), pick(second, get)] };
+      const [first, second, third] = top3(get);
+      return { mine: first?.entryId === myTeam, cells: [label, pick(first, get), pick(second, get), ...(full ? [pick(third, get)] : [])] };
     };
     const table = (title: string, rows: ReturnType<typeof row>[]) => ({
       kind: "table" as const,
       title,
-      columns: ["", "Favourite", "Next"],
+      columns: full ? ["", "Favourite", "Next", "Then"] : ["", "Favourite", "Next"],
       strong: 1,
       rows,
     });
@@ -102,24 +103,27 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
       ]),
     ];
   };
-  const everyoneTable = (): ShareBlock => (
+  const everyoneTable = (full = false): ShareBlock => (
     {
       kind: "table",
-      columns: ["Manager", "Title", "Top 3", "Bottom 4", "Last"],
-      strong: 1,
+      columns: full ? ["Manager", "Avg finish", "Title", "Top 3", "Mid table", "Bottom 4", "Last"] : ["Manager", "Title", "Top 3", "Bottom 4", "Last"],
+      strong: full ? 2 : 1,
       rows: sorted.map((o) => ({
         mine: o.entryId === myTeam,
         cells: [
           who(data, o.entryId),
+          ...(full ? [ordinal(Math.round(avgFinish(o)))] : []),
           pct(o.places[0]),
-          { text: pct(sumPlaces(o, 1, 3)), tone: "good" },
-          { text: pct(sumPlaces(o, 11, 14)), tone: "bad" },
+          { text: pct(sumPlaces(o, 1, 3)), tone: "good" as const },
+          ...(full ? [pct(sumPlaces(o, 4, 10))] : []),
+          { text: pct(sumPlaces(o, 11, 14)), tone: "bad" as const },
           pct(o.places[13]),
         ],
       })),
-      note: "Bottom 4 is 11th to 14th, the forfeit places.",
+      note: full ? "Mid table is 4th to 10th. Bottom 4 is 11th to 14th, the forfeit places." : "Bottom 4 is 11th to 14th, the forfeit places.",
     }
   );
+  const oddsCaption = () => `Season odds after GW${last}: ${who(data, sorted[0].entryId)} favourite for the title at ${pct(sorted[0].places[0])}.`;
 
   const Likely = ({ get }: { get: (o: OddsRow) => number }) => (
     <span>
@@ -141,10 +145,19 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
             sectionCard(data, {
               title: "Season odds",
               subtitle: `After GW${last}, from 10,000 run-throughs`,
-              wide: true,
-              blocks: [{ kind: "columns", columns: [[everyoneTable()], prizeBlocks()] }],
-              caption: `Season odds after GW${last}: ${who(data, sorted[0].entryId)} favourite for the title at ${pct(sorted[0].places[0])}.`,
+              blocks: [everyoneTable(), ...prizeBlocks()],
+              caption: oddsCaption(),
               file: `odds-all-gw${last}`,
+            })
+          }
+          full={() =>
+            sectionCard(data, {
+              title: "Season odds",
+              subtitle: `After GW${last}, from 10,000 run-throughs`,
+              wide: true,
+              blocks: [everyoneTable(true), ...prizeBlocks(true), placeHeat(data, myTeam, sorted)],
+              caption: oddsCaption(),
+              file: `odds-all-gw${last}-full`,
             })
           }
         />
@@ -184,6 +197,16 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
                 file: `prizes-gw${last}`,
               });
             }}
+            full={() =>
+              sectionCard(data, {
+                title: "Prizes and forfeits",
+                subtitle: `The three likeliest for each one, after GW${last}`,
+                wide: true,
+                blocks: prizeBlocks(true),
+                caption: `Prizes and forfeits: who's most likely to land each one after GW${last}.`,
+                file: `prizes-gw${last}-full`,
+              })
+            }
           />
         </SectionHead>
         <p className="hint">Most likely to land each one.</p>
@@ -245,8 +268,18 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
                 title: "Season odds",
                 subtitle: `After GW${last}, from 10,000 run-throughs`,
                 blocks: [everyoneTable()],
-                caption: `Season odds after GW${last}: ${who(data, sorted[0].entryId)} favourite for the title at ${pct(sorted[0].places[0])}.`,
+                caption: oddsCaption(),
                 file: `odds-gw${last}`,
+              })
+            }
+            full={() =>
+              sectionCard(data, {
+                title: "Season odds",
+                subtitle: `After GW${last}, from 10,000 run-throughs`,
+                wide: true,
+                blocks: [everyoneTable(true)],
+                caption: oddsCaption(),
+                file: `odds-gw${last}-full`,
               })
             }
           />
@@ -290,6 +323,45 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
 
 const PRIZE_PLACES = new Set(PRIZES.filter((p) => p.good).map((p) => p.place));
 const FORFEIT_PLACES = new Set(PRIZES.filter((p) => !p.good).map((p) => p.place));
+const placeTone = (place: number) => (PRIZE_PLACES.has(place) ? ("good" as const) : FORFEIT_PLACES.has(place) ? ("bad" as const) : undefined);
+
+/**
+ * The finishing places grid as a share block. Grouped, it's 1st, 2nd, 3rd,
+ * mid table and the forfeit places together, narrow enough for a phone.
+ */
+function placeHeat(data: LeagueData, myTeam: number | null, sorted: OddsRow[], grouped = false): ShareBlock {
+  const n = sorted[0]?.places.length ?? 0;
+  const groups: { label: string; from: number; to: number }[] = grouped
+    ? [
+        { label: "1st", from: 1, to: 1 },
+        { label: "2nd", from: 2, to: 2 },
+        { label: "3rd", from: 3, to: 3 },
+        { label: "Mid", from: 4, to: n - 4 },
+        { label: "Bottom 4", from: n - 3, to: n },
+      ]
+    : Array.from({ length: n }, (_, i) => ({ label: ordinal(i + 1), from: i + 1, to: i + 1 }));
+  const chance = (o: OddsRow, g: (typeof groups)[number]) => sumPlaces(o, g.from, g.to);
+  const top = Math.max(0, ...sorted.flatMap((o) => groups.map((g) => chance(o, g))));
+  const mixOf = (p: number) => (top > 0 ? Math.pow(p / top, 0.85) : 0);
+  const tone = (g: (typeof groups)[number]) => placeTone(g.from) ?? (g.to !== g.from ? placeTone(g.to) : undefined);
+  return {
+    kind: "heat",
+    columns: groups.map((g) => ({ label: g.label, tone: tone(g) })),
+    rowHeight: 20,
+    big: !grouped,
+    rows: sorted.map((o) => ({
+      name: who(data, o.entryId),
+      mine: o.entryId === myTeam,
+      cells: groups.map((g) => {
+        const p = chance(o, g);
+        return { text: p === 0 ? "" : pct(p), mix: mixOf(p), tone: tone(g), tiny: p > 0 && p < 0.005 };
+      }),
+    })),
+    note: grouped
+      ? "Green are the prize places, red the forfeits. Darker is likelier. From 10,000 run-throughs of the rest of the season."
+      : "Green are the prize places, red the forfeits. Darker is likelier. From 10,000 run-throughs of the rest of the season; a blank means it never happened.",
+  };
+}
 
 /**
  * Everyone's chance of every finishing place, shaded green for prize places,
@@ -301,8 +373,8 @@ function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number 
   // The strongest cell gets the full colour, so the grid reads the same early and late in the season.
   const top = Math.max(...sorted.flatMap((o) => o.places));
   const mixOf = (p: number) => (top > 0 ? Math.pow(p / top, 0.85) : 0);
-  const toneOf = (place: number) => (PRIZE_PLACES.has(place) ? "good" : FORFEIT_PLACES.has(place) ? "bad" : undefined);
   const last = lastFinishedEvent(data.league);
+  const caption = `Everyone's chance of every finishing place after GW${last}: ${who(data, sorted[0].entryId)} ${pct(sorted[0].places[0])} for the title.`;
   return (
     <section>
       <SectionHead title="Every finishing place">
@@ -311,29 +383,20 @@ function PlaceGrid({ data, myTeam, sorted }: { data: LeagueData; myTeam: number 
           card={() =>
             sectionCard(data, {
               title: "Finishing places",
+              subtitle: `Everyone's chances, grouped, after GW${last}`,
+              blocks: [placeHeat(data, myTeam, sorted, true)],
+              caption,
+              file: `finishing-places-gw${last}`,
+            })
+          }
+          full={() =>
+            sectionCard(data, {
+              title: "Finishing places",
               subtitle: `Everyone's chance of finishing in each place, after GW${last}`,
               wide: true,
-              blocks: [
-                {
-                  kind: "heat",
-                  columns: places.map((n) => ({ label: ordinal(n), tone: toneOf(n) })),
-                  rowHeight: 20,
-                  big: true,
-                  rows: sorted.map((o) => ({
-                    name: who(data, o.entryId),
-                    mine: o.entryId === myTeam,
-                    cells: o.places.map((p, i) => ({
-                      text: p === 0 ? "" : pct(p),
-                      mix: mixOf(p),
-                      tone: toneOf(i + 1),
-                      tiny: p > 0 && p < 0.005,
-                    })),
-                  })),
-                  note: "Green are the prize places, red the forfeits. Darker is likelier. From 10,000 run-throughs of the rest of the season; a blank means it never happened.",
-                },
-              ],
-              caption: `Everyone's chance of every finishing place after GW${last}: ${who(data, sorted[0].entryId)} ${pct(sorted[0].places[0])} for the title.`,
-              file: `finishing-places-gw${last}`,
+              blocks: [placeHeat(data, myTeam, sorted)],
+              caption,
+              file: `finishing-places-gw${last}-full`,
             })
           }
         />

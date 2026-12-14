@@ -294,8 +294,12 @@ const MATCH_TAGS: Record<MatchState, ShareTag> = {
   final: { text: "Final", tone: "neutral" },
 };
 
-/** A head to head match: both scores, who won (or is ahead) and each side's top three scorers. */
-export function matchCard(m: LiveMatch, event: number, state: MatchState, names: ShareNames): ShareCard {
+/**
+ * A head to head match: both scores, who won (or is ahead) and each side's top
+ * three scorers. Full lists every player instead: the XI that counts in team
+ * order, then the ones who didn't count (bench, or subbed off), greyed.
+ */
+export function matchCard(m: LiveMatch, event: number, state: MatchState, names: ShareNames, full = false): ShareCard {
   const h = m.home?.score ?? 0;
   const a = m.away?.score ?? 0;
   const home = names.managers.get(m.homeEntry) ?? "Someone";
@@ -319,7 +323,13 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
       // Outlined until FPL confirms the gameweek, as on the site.
       badge: badge && { ...badge, outline: state !== "final" },
       note: state === "live" && squad ? (squad.toPlay > 0 ? `${squad.toPlay} still to play` : "All played") : undefined,
-      rows: topScorers(squad, 3).map((p) => ({ label: names.players.get(p.element) ?? "Someone", value: String(p.points) })),
+      rows: full
+        ? everyone(squad).flatMap((p, i, all) => [
+            // A "Bench" line before the first player who didn't count.
+            ...(!p.counts && (i === 0 || all[i - 1].counts) ? [{ label: "Bench", tone: "neutral" as const }] : []),
+            { label: names.players.get(p.element) ?? "Someone", value: String(p.points) },
+          ])
+        : topScorers(squad, 3).map((p) => ({ label: names.players.get(p.element) ?? "Someone", value: String(p.points) })),
       empty: "No points yet",
     };
   };
@@ -337,8 +347,14 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
           : h > a
             ? `${home} beat ${away} ${h}-${a} in gameweek ${event}.`
             : `${away} beat ${home} ${a}-${h} in gameweek ${event}.`,
-    file: slug(`gw${event} ${home} v ${away}`),
+    file: slug(`gw${event} ${home} v ${away}${full ? " full" : ""}`),
   };
+}
+
+/** Every player in a squad: those who count in team order, then the rest in bench order. */
+function everyone(squad: LiveSquad | null): LiveSquad["players"] {
+  if (!squad) return [];
+  return [...squad.players].sort((a, b) => Number(b.counts) - Number(a.counts) || a.slot - b.slot);
 }
 
 /** The players who scored most in the XI that counts. Nobody on nil or less. */
@@ -385,13 +401,13 @@ export function tradeCard(v: TradeVerdict, names: ShareNames): ShareCard {
 /** Awards on a recap picture. The rest are on the site; the picture stays phone-sized. */
 const RECAP_AWARDS = 6;
 
-/** A gameweek's recap: the headline, every result and the top awards. */
-export function recapCard(event: number, matches: RecapMatch[], words: RecapWords, names: ShareNames): ShareCard {
+/** A gameweek's recap: the headline, every result and the top awards (full: every headline and award). */
+export function recapCard(event: number, matches: RecapMatch[], words: RecapWords, names: ShareNames, full = false): ShareCard {
   const who = (id: number) => names.managers.get(id) ?? "Someone";
   const lead = words.headlines[0];
   // The big line only fits a few words, so it's the week's top score; the sentences go under it.
   const top = words.awards.find((a) => a.id === "top");
-  const detail = words.headlines.slice(0, 2).join(" ") || undefined;
+  const detail = words.headlines.slice(0, full ? undefined : 2).join(" ") || undefined;
   return {
     kicker: `${names.league} · Recap`,
     title: `Gameweek ${event}`,
@@ -409,7 +425,7 @@ export function recapCard(event: number, matches: RecapMatch[], words: RecapWord
       {
         kind: "lines",
         title: "Awards",
-        rows: words.awards.slice(0, RECAP_AWARDS).map((a) => ({
+        rows: words.awards.slice(0, full ? undefined : RECAP_AWARDS).map((a) => ({
           label: `${a.title}: ${listNames(a.entryIds, a.versus ?? false, who)}`,
           value: a.stat,
           tone: a.tone,
@@ -417,7 +433,7 @@ export function recapCard(event: number, matches: RecapMatch[], words: RecapWord
       },
     ],
     caption: `Gameweek ${event} recap. ${lead ?? ""}`.trim(),
-    file: slug(`recap gw${event}`),
+    file: slug(`recap gw${event}${full ? " full" : ""}`),
   };
 }
 

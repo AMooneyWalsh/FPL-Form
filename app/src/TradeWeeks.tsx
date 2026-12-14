@@ -191,11 +191,14 @@ export function turnaroundBlocks(rows: Turnaround[], data: LeagueData, myTeam: n
 /** "Biggest turnarounds" on the Trades page. Tapping one opens its card. */
 export function Turnarounds({
   rows,
+  all,
   data,
   myTeam,
   onOpen,
 }: {
   rows: Turnaround[];
+  /** Every comeback, not just the top 3, for the full picture. */
+  all: Turnaround[];
   data: LeagueData;
   myTeam: number | null;
   onOpen: (tradeId: number) => void;
@@ -216,6 +219,19 @@ export function Turnarounds({
               file: "trade-turnarounds",
             });
           }}
+          full={
+            all.length > rows.length
+              ? () =>
+                  sectionCard(data, {
+                    title: "Every turnaround",
+                    subtitle: "Trades where the manager ahead now was once 3 or more behind",
+                    wide: true,
+                    blocks: [{ kind: "columns", columns: [0, 1, 2].map((c) => turnaroundBlocks(all.filter((_, i) => i % 3 === c), data, myTeam)) }],
+                    caption: `${all.length} trade turnarounds so far.`,
+                    file: "trade-turnarounds-full",
+                  })
+              : undefined
+          }
         />
       </SectionHead>
       <p className="hint">Trades where the manager ahead now was once behind.</p>
