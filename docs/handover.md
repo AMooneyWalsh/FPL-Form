@@ -86,6 +86,11 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
+### League > Scoring (14 Dec)
+
+- Points by action for every manager: goals, assists, clean sheets, saves, penalty saves, defensive contributions, minutes, bonus, plus "Points thrown away" (goals conceded, cards, own goals, missed pens). Owner's idea, from screenshots of another site.
+- `/api/points/{n}` (worker `servePoints`) trims FPL's `event/{n}/live` `explain` to points per action per player; finished weeks are kept for good. `shared/scoring.ts` adds them up for the XI that counted (after auto-subs), so totals equal real scores. `scripts/regression.ts` checks that for every gameweek.
+
 ### Your week strip (8 Nov)
 
 - Live > Matches shows your score, how far you are from the league median, and your place this week ("7th of 14"), above the match cards once games start. `weekStanding` in `shared/live.ts`. Owner's idea.
