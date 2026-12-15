@@ -1,0 +1,44 @@
+# Every league (the "world" collector)
+
+The owner wants to compare our league and managers with every other FPL Draft league, with full numbers, not a sample (15 Dec 2026). They chose GitHub Actions to do the collecting (free, as the repo is public) over the $5 Cloudflare plan, after hearing that GitHub's timer can run late or skip (harmless for weekly numbers, rules out anything live).
+
+## Scale (measured 15 Dec)
+
+League ids run to about 175,000. In a random 400: 44% don't exist, 8% never drafted, 48% active. So roughly 84,000 active leagues and 500,000 managers (58% head to head).
+
+## How it works
+
+- `.github/workflows/world.yml` runs `scripts/world/crawl.mts` nightly at 02:41 UTC (and on demand from the Actions tab). It skips quietly until the `CLOUDFLARE_API_TOKEN` repository secret exists.
+- The crawler keeps a working copy in `.world/` (gzipped JSON, kept between runs with the Actions cache) and writes every change to D1 (`drafty-archive`, tables `world_*`), which is the permanent copy. If the cache is lost it reloads from D1.
+- At most 12 requests a second to FPL, 8 at a time, backing off on errors or 429.
+- Within each run, in order, as far as a 5h20m time budget and a 60,000-row D1 write budget allow (the free plan allows 100,000 a day, shared with the site's own archive):
+  1. The first full scan of league ids, in chunks, until 2,000 ids in a row come back missing.
+  2. New leagues past the highest id.
+  3. After each gameweek, every league again (and the not-drafted ones, in case they've since drafted).
+  4. Draft picks for leagues that don't have them.
+  5. Trades and waiver/free agent moves once a gameweek.
+  6. Classic leagues only show the current week's points, so earlier weeks come from each manager's `entry/{id}/history`.
+  7. Anything changed but not yet written (when a day's budget ran out).
+  8. The stats (`worldStats` in `shared/world.ts`) into `world_stats`.
+- Rows are only written when they change (hashes kept in `.world/`). Expect the first complete picture after about a week of nightly runs, limited by D1's daily writes rather than FPL.
+- Only ids and numbers are kept, never team or manager names, and the site must never show another league's names.
+
+## Data
+
+`shared/world.ts` documents the compact shapes. `world_leagues.data` is a `WorldLeague`: entry ids and points per gameweek (`w[event][i]`). `world_picks`, `world_trades` (all states; `p` = went through) and `world_moves` (all claims, with result) hold one row per league.
+
+`/api/world/{key}` serves `world_stats` rows to the site, keys: `counts`, `scores` (histogram of every manager's points per gameweek), `season` (season totals), `adp` (per player: leagues, average pick, average round, median pick), `market` (per player: times traded, 20 most recent trades), `hot` (per gameweek: most picked up and dropped), `profiles` (percentiles of trades per manager, moves per manager, average score, table spread), `records` (top weekly scores, biggest wins, top season totals), `event`, `updated`.
+
+## Testing locally
+
+`NODE_USE_ENV_PROXY=1 WORLD_D1=local WORLD_D1_PERSIST=/tmp/wd1 WORLD_DIR=/tmp/world WORLD_SCAN_LIMIT=150 npx tsx scripts/world/crawl.mts` scans the first 150 ids into a local D1 (tested 15 Dec: 114 active leagues, 983 managers, 942 requests, 2 minutes; a second run wrote only the stats; deleting the working copy reloaded it from D1).
+
+## Watch out for
+
+- GitHub turns scheduled workflows off after 60 days without commits to the repo (likely over the summer). Fix: run it from the Actions tab, or add a Cloudflare cron that triggers it.
+- Each August: change `SEASON` in `wrangler.jsonc` (the crawler reads it from there) and the state starts afresh.
+- D1 size: roughly 1 GB a season for this. The free plan has 5 GB.
+
+## Still to build (the pages)
+
+Owner liked all six ideas: your score vs every Draft manager, draft value vs the world (ADP), the trade market, our league's profile, world records, hot players.

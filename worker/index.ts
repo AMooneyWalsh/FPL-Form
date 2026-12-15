@@ -103,6 +103,10 @@ export default {
     if (name === "config") {
       return json({ leagueId: Number(env.LEAGUE_ID), defaultEntryId: Number(env.DEFAULT_ENTRY_ID) }, 200, 300);
     }
+    const worldMatch = /^world\/([a-z]+)$/.exec(name);
+    if (worldMatch) {
+      return serveWorld(worldMatch[1], env);
+    }
     if (name === "archive") {
       return json(await archiveStatus(env), 200, 60);
     }
@@ -143,6 +147,21 @@ export default {
  * Every player's points and every manager's squad for one gameweek. Past
  * gameweeks are stored for good; the current one refreshes every 2 minutes.
  */
+/** Every-league stats from the GitHub collector (docs/world.md): counts, scores, adp, market, hot, profiles, records, season. */
+async function serveWorld(key: string, env: Env): Promise<Response> {
+  if (!env.DB) return json({ error: "No database" }, 503, 60);
+  try {
+    const row = await env.DB.prepare("SELECT data, updated_at FROM world_stats WHERE season = ? AND key = ?")
+      .bind(env.SEASON ?? "unknown", key)
+      .first<{ data: string; updated_at: string }>();
+    if (!row) return json({ error: "Not collected yet" }, 404, 300);
+    return new Response(`{"data":${row.data},"fetchedAt":${JSON.stringify(row.updated_at)},"stale":false}`, { headers: headers(3600) });
+  } catch {
+    // The table doesn't exist until the collector's first run.
+    return json({ error: "Not collected yet" }, 404, 300);
+  }
+}
+
 async function serveGameweek(event: number, env: Env, ctx: ExecutionContext): Promise<Response> {
   const key = `${env.LEAGUE_ID}:gw:${event}`;
   const final = await readFinal(key, env);
