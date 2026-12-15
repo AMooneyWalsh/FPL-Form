@@ -1,5 +1,10 @@
-// The next gameweek's trade, waiver and team deadlines, for the banner at the
-// top of every page.
+// The next gameweek's deadlines, for the banner at the top of every page.
+//
+// FPL publishes a trades time a day before waivers, but that's only for leagues
+// whose trades sit in a review window. Ours go through as soon as they're
+// accepted, right up to the waiver deadline: 15 of the 35 trades by GW15 were
+// accepted after FPL's trades time and still counted. So trades close with
+// waivers, and the banner leaves FPL's trades time out.
 
 import type { Deadlines } from "./types";
 
@@ -22,7 +27,7 @@ export interface UpcomingDeadlines {
 export function upcomingDeadlines(all: Deadlines[], now = Date.now()): UpcomingDeadlines | null {
   const gw = [...all].sort((a, b) => a.event - b.event).find((d) => new Date(d.team).getTime() > now);
   if (!gw) return null;
-  const items = (["trades", "waivers", "team"] as const).map((kind) => ({
+  const items = (["waivers", "team"] as const).map((kind) => ({
     kind,
     at: gw[kind],
     passed: new Date(gw[kind]).getTime() <= now,

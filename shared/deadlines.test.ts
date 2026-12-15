@@ -19,14 +19,15 @@ describe("upcomingDeadlines", () => {
   it("shows what's closed and what's next", () => {
     const up = upcomingDeadlines(deadlines!, Date.parse("2026-10-09T21:00:00Z"))!;
     expect(up.event).toBe(6);
-    expect(up.items.map((i) => i.passed)).toEqual([true, true, false]);
+    expect(up.items.map((i) => i.kind)).toEqual(["waivers", "team"]);
+    expect(up.items.map((i) => i.passed)).toEqual([true, false]);
     expect(up.next).toBe("team");
   });
 
   it("moves on to the next gameweek once the team deadline passes", () => {
     const up = upcomingDeadlines(deadlines!, Date.parse("2026-10-10T10:00:00Z"))!;
     expect(up.event).toBe(7);
-    expect(up.next).toBe("trades");
+    expect(up.next).toBe("waivers");
   });
 
   it("is empty after the last deadline", () => {
