@@ -172,5 +172,5 @@ Owner picked backlog items 1, 2, 3, 5, 6, 7, 8, 10. All built:
 
 ## Known limits
 
-- KV storage isn't set up (harmless). Cloudflare PR preview builds fail for an unknown reason; ignore them.
+- KV storage isn't set up (harmless). Cloudflare doesn't build PR branches (checked 15 Dec: only PRs #2-#4 on 30 Sept got a Workers Builds check, all instant failures; none since, and every `main` build passes). Turning previews back on would need the Builds permission on Claude's token to read why. Not worth it while the owner doesn't review before merging.
 - The project note lives in the vault repo (`amooneywalsh/second-brain`, `01-Projects/Draft FPL/Draft FPL.md`). Cloud sessions update it directly and push to the vault's `main`; see `CLAUDE.md` for the steps. `docs/vault-note-draft.md` is only a fallback for when the vault can't be reached.
