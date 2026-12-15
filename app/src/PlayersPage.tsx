@@ -69,7 +69,7 @@ export function PlayersPage({ data, myTeam }: { data: LeagueData; myTeam: number
           <h2>Most travelled</h2>
           {travelled.length === 0 && <p className="notice">Nobody has changed hands yet.</p>}
           {travelled.map(({ id, stints }) => (
-            <Journey key={id} id={id} stints={stints} data={data} myTeam={myTeam} />
+            <Journey key={id} id={id} stints={stints} data={data} myTeam={myTeam} titled />
           ))}
         </section>
       )}
@@ -106,7 +106,20 @@ export function PlayerPage({ id, data, myTeam }: { id: number; data: LeagueData;
   );
 }
 
-function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; data: LeagueData; myTeam: number | null }) {
+/** One player's owners this season. `titled` adds his name and current owner, for lists of several players. */
+function Journey({
+  id,
+  stints,
+  data,
+  myTeam,
+  titled = false,
+}: {
+  id: number;
+  stints: Stint[];
+  data: LeagueData;
+  myTeam: number | null;
+  titled?: boolean;
+}) {
   const hops = passedThrough(id, data.trades, data.seasons);
   const battles = useMemo(() => waiverBattles(data.transactions, data.seasons), [data]);
   /** Where the move that brought him to this manager can be seen in full, if anywhere. */
@@ -118,6 +131,12 @@ function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; da
   };
   return (
     <article className="card">
+      {titled && (
+        <header className="card-head">
+          <PlayerName id={id} data={data} />
+          <span className="verdict">{nowOwner(id, data)}</span>
+        </header>
+      )}
       <ol className="journey">
         {stints.map((s, i) => (
           <li key={i} className={s.entryId === myTeam ? "is-mine" : undefined}>
@@ -158,6 +177,12 @@ function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; da
       )}
     </article>
   );
+}
+
+/** Who has him today (after this week's waivers and trades), not just at the last gameweek played. */
+function nowOwner(id: number, data: LeagueData): string {
+  const owner = data.owners.get(id);
+  return owner ? `Now: ${data.labels.get(owner)}` : "Unowned now";
 }
 
 /** Opens that trade's card on the Trades page. */
