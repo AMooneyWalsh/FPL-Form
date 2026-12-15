@@ -26,7 +26,7 @@ export const LEAGUE_VIEWS = [
   { id: "power", label: "Power", hint: "Who's actually strongest right now" },
   { id: "recap", label: "Recap", hint: "What happened in any gameweek" },
   { id: "form", label: "Form", hint: "The table over the last few weeks" },
-  { id: "h2h", label: "Head to head", hint: "Any two managers, every meeting and trade" },
+  { id: "h2h", label: "H2H", hint: "Any two managers, every meeting and trade" },
   { id: "odds", label: "Odds", hint: "Everyone's chances of each prize and forfeit" },
 ] as const;
 export type LeagueView = (typeof LEAGUE_VIEWS)[number]["id"];
@@ -89,6 +89,8 @@ function PositionChart({ data, myTeam, compare }: { data: LeagueData; myTeam: nu
     weeks.map((w, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(w.positions.get(id) ?? count).toFixed(1)}`).join(" ");
   const highlighted = [myTeam, compare].filter((id): id is number => id !== null);
   const others = [...data.entries.keys()].filter((id) => !highlighted.includes(id));
+  // "GW12" needs about 30 units; label every nth week so they never touch.
+  const labelEvery = Math.max(1, Math.ceil(30 / ((W - pad.l - pad.r) / Math.max(1, weeks.length - 1))));
 
   return (
     <div className="card chart-card">
@@ -101,11 +103,15 @@ function PositionChart({ data, myTeam, compare }: { data: LeagueData; myTeam: nu
             </text>
           </g>
         ))}
-        {weeks.map((w, i) => (
-          <text key={w.event} x={x(i)} y={H - 6} className="axis" textAnchor="middle">
-            GW{w.event}
-          </text>
-        ))}
+        {weeks.map(
+          (w, i) =>
+            // Every week once there are more than fit: the first, the last, and every nth between.
+            (i === 0 || i === weeks.length - 1 || (i % labelEvery === 0 && weeks.length - 1 - i >= labelEvery / 2)) && (
+              <text key={w.event} x={x(i)} y={H - 6} className="axis" textAnchor="middle">
+                GW{w.event}
+              </text>
+            ),
+        )}
         {others.map((id) => (
           <path key={id} d={path(id)} className="line-other" />
         ))}

@@ -97,6 +97,48 @@ export function SectionHead({ title, children }: { title: ReactNode; children?: 
   );
 }
 
+/**
+ * "On this page": a row of chips at the top of a long page that jump to each
+ * section. It reads the section headings from the page itself, so it stays in
+ * step as sections are added or appear once data loads. Hidden when there are
+ * fewer than three.
+ */
+export function OnThisPage() {
+  const ref = useRef<HTMLElement>(null);
+  const [heads, setHeads] = useState<{ title: string; el: HTMLElement }[]>([]);
+  useEffect(() => {
+    const page = ref.current?.parentElement;
+    if (!page) return;
+    const read = () => {
+      const found = [...page.querySelectorAll<HTMLElement>("section h2")]
+        .filter((h) => !h.closest("nav, .share-sheet"))
+        .map((h) => ({ title: h.textContent?.trim() ?? "", el: (h.closest("section") as HTMLElement) ?? h }))
+        .filter((h) => h.title);
+      setHeads((old) => (old.map((h) => h.title).join("|") === found.map((h) => h.title).join("|") ? old : found));
+    };
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(page, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <nav ref={ref} className="on-this-page" aria-label="On this page">
+      {heads.length >= 3 && (
+        <>
+          <span className="hint">On this page</span>
+          <div className="chips small">
+            {heads.map((h) => (
+              <button key={h.title} type="button" className="chip-btn" onClick={() => h.el.scrollIntoView({ behavior: "smooth", block: "start" })}>
+                {h.title}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </nav>
+  );
+}
+
 /** A titled group that folds away, e.g. one gameweek of waiver battles. `open` is only where it starts. */
 export function FoldSection({
   title,
@@ -308,6 +350,12 @@ export function ScrollTable({ children }: { children: ReactNode }) {
       <div ref={ref} className="table-wrap" onScroll={measure}>
         {children}
       </div>
+      {/* The fade alone is easy to miss, so say it until they've scrolled. */}
+      {more.right && !more.left && (
+        <p className="scroll-hint" aria-hidden="true">
+          Swipe the table for more columns →
+        </p>
+      )}
     </div>
   );
 }

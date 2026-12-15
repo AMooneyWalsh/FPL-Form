@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { passedThrough, playerJourney, waiverBattles, type Stint, type StintEnd } from "../../shared/moves";
 import { foldText, Manager, PlayerName, playerSearchText } from "./bits";
 import type { LeagueData } from "./data";
+import { pts } from "../../shared/words";
 
 const HOW: Record<Stint["how"], string> = {
   draft: "Drafted",
@@ -127,7 +128,7 @@ function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; da
               {s.draftPick ? ` #${s.draftPick}` : ""} · GW{s.from}
               {s.to !== s.from ? `–${s.to}` : ""}
             </span>
-            <span className="journey-pts">{s.points} pts</span>
+            <span className="journey-pts">{pts(s.points)}</span>
             {s.ended && (
               <span className="journey-end">
                 {s.ended.how === "traded" ? (

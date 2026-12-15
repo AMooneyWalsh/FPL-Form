@@ -64,8 +64,10 @@ export function ShareButton({
  */
 export function PageShare({ card, full, what }: { card: () => ShareCard; full?: () => ShareCard; what: string }) {
   return (
+    // Its own row with a line of words, ruled off from the first section, so it doesn't read as a second copy of that section's Share.
     <div className="page-share">
-      <ShareButton card={card} full={full} what={what} label="Share this page" />
+      <span className="hint">Everything on this page as one picture</span>
+      <ShareButton card={card} full={full} what={what} label="Share page" />
     </div>
   );
 }

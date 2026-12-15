@@ -17,6 +17,23 @@ export const SITE = [
 export type PageId = (typeof SITE)[number]["id"];
 
 /**
+ * What's new on the site, newest first, at the top of the menu so the league
+ * finds new things. Add a line whenever something people would notice ships;
+ * only the first few are shown.
+ */
+export const WHATS_NEW: { date: string; text: string; href?: string }[] = [
+  { date: "15 Dec", text: "Add the site to your home screen for an app icon. Plus jump links on long pages and tidier tables and charts." },
+  { date: "14 Dec", text: "Share pictures come in phone size or with the full data", href: "#/stats/scoring" },
+  { date: "14 Dec", text: "New Stats tab, and this menu", href: "#/stats/luck" },
+  { date: "14 Dec", text: "Expected points luck, and an Injuries page", href: "#/stats/injuries" },
+  { date: "14 Dec", text: "Points by action and by position", href: "#/stats/scoring" },
+  { date: "Dec", text: "Season tracker: your path to a prize or a forfeit", href: "#/league/odds" },
+];
+
+/** How many "What's new" lines the menu shows. */
+const NEW_SHOWN = 4;
+
+/**
  * The ☰ button in the header: a list of every page on the site with a line on
  * what each is for, so people find the ones they didn't know about. The tabs
  * stay the quick way round; this is the map.
@@ -59,6 +76,23 @@ function MenuSheet({ page, sub, onClose }: { page: string; sub: string | undefin
             Close
           </button>
         </div>
+        <section className="menu-group menu-new">
+          <h3>What's new</h3>
+          <ul className="plain">
+            {WHATS_NEW.slice(0, NEW_SHOWN).map((n) => (
+              <li key={n.text}>
+                <span className="menu-new-date">{n.date}</span>{" "}
+                {n.href ? (
+                  <a href={n.href} onClick={onClose}>
+                    {n.text}
+                  </a>
+                ) : (
+                  n.text
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
         {SITE.map((p) => (
           <section key={p.id} className="menu-group">
             <h3>{p.label}</h3>
@@ -79,6 +113,9 @@ function MenuSheet({ page, sub, onClose }: { page: string; sub: string | undefin
         ))}
         <p className="hint menu-foot">
           Tap a manager or player name anywhere for their own page, or use the search.
+        </p>
+        <p className="hint">
+          On a phone, add this site to your home screen (Share, then "Add to Home Screen" on an iPhone) and it opens like an app.
         </p>
       </nav>
     </div>

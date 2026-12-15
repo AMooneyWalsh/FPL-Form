@@ -7,6 +7,7 @@ import { tradeVerdicts, type Seasons, type TradeVerdict } from "./moves";
 import { medianOf } from "./results";
 import { computeStandings, type Result } from "./standings";
 import type { LeagueDetails, Trade, Transaction } from "./types";
+import { pts } from "./words";
 
 export interface RecapSources {
   league: LeagueDetails;
@@ -469,7 +470,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
         `${n(me.entryId)} put up ${s}. The league average was ${f.average}.`,
         `${n(me.entryId)} hit ${s} and beat ${n(me.opponent)} by ${s - me.against}.`,
       ]);
-    awards.push({ id: "top", title: "Manager of the week", entryIds: ids, stat: `${s} pts`, tone: "good", line });
+    awards.push({ id: "top", title: "Manager of the week", entryIds: ids, stat: pts(s), tone: "good", line });
   }
   {
     const ids = f.bottom.entryIds;
@@ -485,7 +486,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
         `${n(me.entryId)} scored ${s}. ${n(me.opponent)} barely had to turn up.`,
         `${n(me.entryId)} posted ${s}, ${f.average - s} below the league average.`,
       ]);
-    awards.push({ id: "spoon", title: "Wooden spoon", entryIds: ids, stat: `${s} pts`, tone: "bad", line });
+    awards.push({ id: "spoon", title: "Wooden spoon", entryIds: ids, stat: pts(s), tone: "bad", line });
   }
   if (f.biggestWin.length > 0) {
     const lines = f.biggestWin.map((m, i) => {
@@ -536,7 +537,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
       id: "jammiest",
       title: "Jammiest win",
       entryIds: j.matches.map((m) => m.winner!),
-      stat: `${j.score} pts`,
+      stat: pts(j.score),
       tone: "neutral",
       line: `${lines.join(" ")} ${j.outscoredBy} other ${j.outscoredBy === 1 ? "team" : "teams"} scored more.`,
     });
@@ -551,7 +552,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
       id: "robbed",
       title: "Most robbed",
       entryIds: r.matches.map((m) => m.loser!),
-      stat: `${r.score} pts`,
+      stat: pts(r.score),
       tone: "bad",
       line: `${lines.join(" ")} ${r.score} would have beaten ${r.wouldHaveBeaten} other ${r.wouldHaveBeaten === 1 ? "team" : "teams"}.`,
     });
@@ -572,7 +573,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
       if (me.result === "L" && me.against - me.score < b.points) line += ` ${n(ids[0])} lost by ${me.against - me.score}.`;
       else if (b.best[0].points > 0) line += ` ${p(b.best[0].element)} got ${b.best[0].points} of them.`;
     }
-    awards.push({ id: "bench", title: "Bench of shame", entryIds: ids, stat: `${b.points} pts`, tone: "bad", line });
+    awards.push({ id: "bench", title: "Bench of shame", entryIds: ids, stat: pts(b.points), tone: "bad", line });
   }
   if (f.player) {
     const pl = f.player;
@@ -590,7 +591,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
       id: "player",
       title: "Player of the week",
       entryIds: owners,
-      stat: `${pl.points} pts`,
+      stat: pts(pl.points),
       tone: "good",
       line,
     });
@@ -613,7 +614,7 @@ export function recapWords(f: RecapFacts, names: RecapNames): RecapWords {
       id: "signing",
       title: "Signing of the week",
       entryIds: [...new Set(sg.picks.map((s) => s.entryId))],
-      stat: `${sg.points} pts`,
+      stat: pts(sg.points),
       tone: "good",
       line,
     });

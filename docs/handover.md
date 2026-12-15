@@ -86,6 +86,17 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
+### Bugs and UX fixes from the December review (15 Dec, `docs/review-2026-12.md`)
+
+- Every "pts" goes through `pts()` in `shared/words.ts`, so it's "1 pt" not "1 pts".
+- App icons, home screen manifest and link previews: `app/public/` holds `favicon.svg`, the PNG icons, `manifest.webmanifest` and `og.png` (the WhatsApp/iMessage preview picture). Tags are in `app/index.html`.
+- `ScrollTable` shows "Swipe the table for more columns →" until the table has been scrolled.
+- `OnThisPage` (bits.tsx): jump chips built from a page's section headings, on Scoring, Odds, Trades and the manager page.
+- Trades > Every trade shows the newest 10, with "Show all N trades". Opening a trade from a link still works (it opens the full list when needed).
+- The page-wide share is now a "Share page" row with a hint, so it no longer looks like a doubled button.
+- ☰ menu has a "What's new" list at the top: `WHATS_NEW` in `SiteMenu.tsx`. **Add a dated line there whenever a feature ships.**
+- Shorter chip labels ("Checker", "Partners", "H2H"); the deadline bar also shows the next other deadline on wide enough screens.
+
 ### Share: phone size or full data (14 Dec)
 
 - Every Share button with more to show offers "Phone size" (the old picture) or "Full data" (everything, often a wide picture). See `docs/share-cards.md`.
@@ -103,7 +114,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Also points by position (GK/DEF/MID/FWD of the XI that counted, from `Gameweek.points`, positions from `/api/players`).
 - Stats > Luck has a second layer, "Expected points": the table replayed on expected scores built from FPL's xG, xA and xGC (`docs/expected-points.md`). FPL has no past expected points of its own.
 - Stats > Injuries: flagged players now, and games regulars missed all season (`docs/injuries.md`).
-- "Share this page" (`PageShare`) on Scoring, Records, Odds, Trades, Luck and Injuries: one wide picture of the whole page. See `docs/share-cards.md`.
+- "Share page" (`PageShare`) on Scoring, Records, Odds, Trades, Luck and Injuries: one wide picture of the whole page. See `docs/share-cards.md`.
 
 ### Your week strip (8 Nov)
 

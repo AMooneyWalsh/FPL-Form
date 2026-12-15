@@ -39,6 +39,8 @@ const LEFT = 66;
 const ZERO = 54;
 const HALF = 36;
 const H = 118;
+/** How far apart two "GW12" labels need to be not to touch. */
+const GW_LABEL_GAP = 34;
 
 /**
  * Inside an opened trade card: who was ahead after each gameweek since the
@@ -70,7 +72,11 @@ export function TradeWeeks({ v, data, myTeam }: { v: TradeVerdict; data: LeagueD
     return best;
   };
   const labelled = new Set([points.length - 1, ...[peak(up), peak(down)].filter((i) => i >= 0 && points.length - 1 - i >= 2)]);
-  const gwLabels = new Set([0, points.length - 1, ...(points.length >= 6 ? [Math.floor((points.length - 1) / 2)] : [])]);
+  // First, last and middle week, dropping any that would run into a neighbour ("GW14GW15").
+  const gwLabels = new Set<number>();
+  for (const i of [points.length - 1, 0, ...(points.length >= 6 ? [Math.floor((points.length - 1) / 2)] : [])]) {
+    if ([...gwLabels].every((j) => Math.abs(x(i) - x(j)) >= GW_LABEL_GAP)) gwLabels.add(i);
+  }
 
   const pickFrom = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();

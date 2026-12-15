@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { rankBy, scoringTable, type Position, type ScoringRow, type ScoringStat } from "../../shared/scoring";
 import type { Board as ShareBoard, ShareBlock, TableRow } from "../../shared/share";
-import { Explainer, Manager, SectionHead } from "./bits";
+import { Explainer, Manager, OnThisPage, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { usePointsBreakdowns } from "./points";
 import { PageShare, ShareButton } from "./ShareButton";
 import { linesRows, sectionCard, who } from "./shareCards";
+import { pts } from "../../shared/words";
 
 interface Board {
   key: string;
@@ -101,6 +102,7 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
   const upTo = data.inProgress ? `to GW${data.seasons.lastEvent} so far` : `to GW${data.seasons.lastEvent}`;
   return (
     <>
+      <OnThisPage />
       <PageShare what="every scoring leaderboard" card={() => pagePhoneCard(data, rows, myTeam, upTo)} full={() => wholeCard(data, rows, myTeam, upTo)} />
       <section>
         <SectionHead title="Points by action" />
@@ -264,7 +266,7 @@ function groupCard(data: LeagueData, rows: ScoringRow[], myTeam: number | null, 
       rows: linesRows(
         rank(rows, b.get)
           .slice(0, TOP)
-          .map((r) => ({ id: r.entryId, label: who(data, r.entryId), value: `${b.get(r)} pts` })),
+          .map((r) => ({ id: r.entryId, label: who(data, r.entryId), value: pts(b.get(r)) })),
         myTeam,
       ),
     })),

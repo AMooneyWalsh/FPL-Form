@@ -47,7 +47,7 @@ The owner asked for a choice on every Share button: the phone-friendly picture, 
 | `heat` | A shaded grid: names down the left, one tinted cell per column. Each cell has a `tone` (green / red / grey when none) and a `mix` from 0 (card colour) to 1 (full colour); strong cells get white bold text, `tiny` ones grey. Column labels take their tone's text colour. `rowHeight`, `big` and an optional `note`. | Odds > Every finishing place |
 
 | `boards` | Leaderboard cards in a grid (`columns` across) under group headings: title, hint, then name, bar (`fill` 0 to 1, green, purple for you) and number per row. Groups flow left to right and wrap when they don't fit. Names get the width the longest needs. | Stats > Scoring whole-tab picture |
-| `columns` | Stacks of blocks side by side (`weights` for unequal widths), for whole-page pictures on wide cards. A table needs about half the card for five columns. | "Share this page" pictures |
+| `columns` | Stacks of blocks side by side (`weights` for unequal widths), for whole-page pictures on wide cards. A table needs about half the card for five columns. | "Share page" pictures |
 | `pills` | One card of labelled rows of pills ("Ben -9"), numbers in the block's tone, yours purple. | Stats > Scoring, points thrown away |
 
 Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `live` red. Tags and badges are outlined while something can still change (live, or FPL hasn't confirmed the gameweek) and solid once final, like the W/L chips on Live.
@@ -66,7 +66,7 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 - Drawing needs only Canvas 2D (`roundRect` isn't used, so older iPhones are fine). Letter spacing on the small capitals is skipped on browsers without `ctx.letterSpacing`.
 
 
-**"Share this page"** (`PageShare` in `ShareButton.tsx`, top right above the first section) draws everything on a page as one wide picture. The owner asked for it after the Scoring one, "wherever makes sense": pages made of several sections that tell one story.
+**"Share page"** (`PageShare` in `ShareButton.tsx`, a row above the first section with the hint "Everything on this page as one picture") draws everything on a page as one wide picture. The owner asked for it after the Scoring one, "wherever makes sense": pages made of several sections that tell one story.
 
 - Stats > Scoring (`wholeCard` in `ScoringView.tsx`): all twelve leaderboards in full (Attack and Overall, then Defence, then By position) and the points thrown away, about 2160 × 5900. Styled on stats-site screenshots the owner liked.
 - Stats > Records: streaks table and all five record lists.

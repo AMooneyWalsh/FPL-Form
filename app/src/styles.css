@@ -273,6 +273,14 @@ body {
   scrollbar-width: thin;
 }
 
+/* Under a table with columns off the right edge, until it's been scrolled. */
+.scroll-hint {
+  margin: var(--sp-1) 0 0;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
 .scroll-table table th,
 .scroll-table table td {
   white-space: nowrap;
@@ -698,9 +706,16 @@ ol.journey {
   padding: 3px 0;
 }
 
+/* The name takes the room and wraps if it must, so the points stay on the same line at the right. */
+.side li > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .side li .pts {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  text-align: right;
 }
 
 .note {
@@ -747,9 +762,9 @@ ol.journey {
 .claim {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 36px;
   font-size: var(--fs-sm);
-  padding: var(--sp-1) 10px;
+  padding: 0 10px;
   border-radius: var(--r-pill);
   background: var(--bg);
   color: var(--muted);
@@ -765,8 +780,17 @@ ol.journey {
   outline: 2px solid var(--mine-edge);
 }
 
+/* The name link fills the chip's height, so the whole chip is easy to tap. */
+.claim > a {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+}
+
+/* Flex drops the space before "(void)", so put it back as a margin. */
 .claim-why {
   font-size: var(--fs-xs);
+  margin-left: var(--sp-1);
 }
 
 .search {
@@ -3698,8 +3722,16 @@ button.link.share-close {
 /* "Share this page": top right, above the first section. */
 .page-share {
   display: flex;
-  justify-content: flex-end;
-  margin: var(--sp-3) 0 var(--sp-2);
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0 var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.page-share .hint {
+  margin: 0;
 }
 
 /* League > Injuries: player names in a row, each with its flag. */
@@ -3781,6 +3813,18 @@ button.link.menu-close {
   margin-top: var(--sp-4);
 }
 
+/* "What's new" at the top of the menu: one short line each, date first. */
+.menu-new li {
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-sm);
+}
+
+.menu-new-date {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Live > Bonus: "Show all players' BPS" under a match's bonus table. */
 button.link.lv-bonus-all {
   padding: var(--sp-2) 0;
@@ -3795,4 +3839,31 @@ button.link.lv-bonus-all {
 
 .share-size-hint {
   margin: 0 0 var(--sp-2);
+}
+
+/* "On this page" jump chips at the top of long pages (OnThisPage in bits.tsx). */
+.on-this-page .hint {
+  display: block;
+  margin-bottom: var(--sp-1);
+}
+
+.on-this-page .chips {
+  margin-bottom: var(--sp-3);
+}
+
+/* Jumping to a section stops below the sticky tabs and section menu. */
+main section {
+  scroll-margin-top: 112px;
+}
+
+/* The deadline bar's second deadline ("· Waivers Fri 12:00"): only where it fits. Tapping the bar shows all three anyway. */
+.dl-then {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+@media (max-width: 459px) {
+  .dl-then {
+    display: none;
+  }
 }

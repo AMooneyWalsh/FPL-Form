@@ -174,12 +174,20 @@ function DeadlineBanner({ data }: { data: LeagueData }) {
   const up = upcomingDeadlines(data.deadlines, now);
   if (!up) return null;
   const next = up.items.find((d) => d.kind === up.next)!;
+  // The one after (usually waivers after trades), shown too where there's room.
+  const then = up.items.find((d) => !d.passed && d.kind !== next.kind && d.kind !== "team");
   return (
     <section className="deadlines" aria-label={`Gameweek ${up.event} deadlines`}>
       <button className="dl-summary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="dl-gw">GW{up.event}</span>
         <span className="dl-next">
           {NEXT_LABELS[next.kind]} <strong>{deadlineTime(next.at, now)}</strong>
+          {then && (
+            <span className="dl-then">
+              {" "}
+              · {DEADLINE_LABELS[then.kind]} {deadlineTime(then.at, now)}
+            </span>
+          )}
         </span>
         <span className="dl-in">{countdown(next.at, now)}</span>
         <span className="dl-chevron" aria-hidden="true" />

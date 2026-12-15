@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { tradeLedger, tradeVerdicts, type TradedPlayer, type TradeSide, type TradeVerdict } from "../../shared/moves";
 import { tradeCard } from "../../shared/share";
-import { Explainer, hashParams, Manager, nobody, PlayerName, Pts, replaceHashParams, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
+import { Explainer, hashParams, Manager, nobody, OnThisPage, PlayerName, Pts, replaceHashParams, ScrollTable, SectionHead, ShowFilter, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { PageShare, ShareButton, shareNames } from "./ShareButton";
 import type { ShareBlock } from "../../shared/share";
 import { linesRows, sectionCard, stacked, signed, toneOf } from "./shareCards";
 import { TradeNetwork } from "./TradeNetwork";
 import { biggestTurnarounds, TradeWeeks, Turnarounds } from "./TradeWeeks";
+import { pts } from "../../shared/words";
 
 export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const [who, setWho] = useShownManager();
@@ -19,12 +20,27 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
   const allTurnarounds = useMemo(() => biggestTurnarounds(verdicts, data, 3, Infinity), [verdicts, data]);
   // Opening a trade from the turnarounds may first need the Show filter cleared,
   // so it waits until the cards have re-rendered.
+  // The list starts with the newest few; opening an older one shows them all first.
   const [opening, setOpening] = useState<number | null>(null);
+  const [allTrades, setAllTrades] = useState(false);
   useEffect(() => {
     if (opening === null) return;
+    if (!allTrades && !shown.slice(0, TRADES_SHOWN).some((v) => v.id === opening)) {
+      setAllTrades(true);
+      return;
+    }
     openTrade(opening);
     setOpening(null);
-  }, [opening]);
+  }, [opening, allTrades, shown]);
+  // "Traded on in GW9" links inside a card ask for another trade this way.
+  useEffect(() => {
+    const ask = (e: Event) => {
+      e.preventDefault();
+      setOpening((e as CustomEvent<number>).detail);
+    };
+    window.addEventListener(REQUEST_TRADE, ask);
+    return () => window.removeEventListener(REQUEST_TRADE, ask);
+  }, []);
   // A link straight to one trade (#/moves/trades?trade=123), e.g. from a player's page.
   useEffect(() => {
     const id = Number(hashParams().get("trade"));
@@ -112,6 +128,7 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
 
   return (
     <>
+      <OnThisPage />
       {verdicts.length > 0 && (
         <PageShare
           what="the trading season"
@@ -238,9 +255,14 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
         {shown.length === 0 && (
           <p className="notice">{who === null ? "No trades yet this season." : nobody(data, who, myTeam, "made any trades")}</p>
         )}
-        {shown.map((v) => (
+        {(allTrades ? shown : shown.slice(0, TRADES_SHOWN)).map((v) => (
           <TradeCard key={v.id} v={v} data={data} myTeam={myTeam} folded />
         ))}
+        {shown.length > TRADES_SHOWN && (
+          <button type="button" className="link" onClick={() => setAllTrades((a) => !a)}>
+            {allTrades ? "Show the newest only" : `Show all ${shown.length} trades`}
+          </button>
+        )}
       </section>
     </>
   );
@@ -248,6 +270,22 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
 
 /** Asks the trade card with this id to open, e.g. when a "traded on" link points at it. */
 const OPEN_TRADE = "open-trade";
+/** Asks the Trades page to show (and then open) a trade, even one past the newest few. */
+const REQUEST_TRADE = "request-trade";
+/** Trades in "Every trade" before "Show all". */
+const TRADES_SHOWN = 10;
+
+/**
+ * From a "traded on" link: the Trades page shows and opens it (even past the
+ * newest few). Elsewhere (a manager page), open it if it's on this page, or go
+ * to it on the Trades page.
+ */
+function requestTrade(id: number) {
+  const handled = !window.dispatchEvent(new CustomEvent(REQUEST_TRADE, { detail: id, cancelable: true }));
+  if (handled) return;
+  if (document.getElementById(`trade-${id}`)) openTrade(id);
+  else window.location.hash = `#/moves/trades?trade=${id}`;
+}
 
 /** Opens a trade card further down the page and scrolls to it. */
 function openTrade(id: number) {
@@ -387,7 +425,7 @@ function Side({ side, v, data, myTeam }: { side: TradeSide; v: TradeVerdict; dat
       </ul>
       {!v.pending && (
         <div className="side-total">
-          {Math.round(side.total)} pts
+          {pts(Math.round(side.total))}
           {side.raw !== Math.round(side.total) && <span className="raw"> · {side.raw} in all</span>}
         </div>
       )}
@@ -409,7 +447,7 @@ function Trail({ p, data }: { p: TradedPlayer; data: LeagueData }) {
     return (
       <div className="note">
         {p.points !== 0 && `${p.points} for them, then `}
-        <button className="inline-link" onClick={() => openTrade(o.tradeId)}>
+        <button className="inline-link" onClick={() => requestTrade(o.tradeId)}>
           ↳ traded on in GW{o.event} for {names}
         </button>{" "}
         · {worth}
