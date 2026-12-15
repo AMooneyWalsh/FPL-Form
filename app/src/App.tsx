@@ -157,52 +157,32 @@ export function App() {
   );
 }
 
-// Trades close with waivers in this league (see shared/deadlines.ts), so they share a line.
+// Trades close with waivers in this league (see shared/deadlines.ts), so they share a slot.
 const DEADLINE_LABELS: Record<DeadlineKind, string> = { trades: "Trades", waivers: "Trades & waivers", team: "Team deadline" };
-const NEXT_LABELS: Record<DeadlineKind, string> = { trades: "Trades close", waivers: "Trades & waivers", team: "Team deadline" };
 
 /**
- * The next gameweek's deadlines, in the viewer's own time zone. One line for
- * the next one with a countdown; tap it for all three.
+ * The next gameweek's deadlines, in the viewer's own time zone: the ones still
+ * to come side by side, with a countdown to the first.
  */
 function DeadlineBanner({ data }: { data: LeagueData }) {
   const [now, setNow] = useState(Date.now);
-  const [open, setOpen] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
   const up = upcomingDeadlines(data.deadlines, now);
   if (!up) return null;
-  const next = up.items.find((d) => d.kind === up.next)!;
-  // The one after, shown too where there's room (the team deadline isn't: it's always last).
-  const then = up.items.find((d) => !d.passed && d.kind !== next.kind && d.kind !== "team");
+  const left = up.items.filter((d) => !d.passed);
   return (
     <section className="deadlines" aria-label={`Gameweek ${up.event} deadlines`}>
-      <button className="dl-summary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="dl-gw">GW{up.event}</span>
-        <span className="dl-next">
-          {NEXT_LABELS[next.kind]} <strong>{deadlineTime(next.at, now)}</strong>
-          {then && (
-            <span className="dl-then">
-              {" "}
-              · {DEADLINE_LABELS[then.kind]} {deadlineTime(then.at, now)}
-            </span>
-          )}
-        </span>
-        <span className="dl-in">{countdown(next.at, now)}</span>
-        <span className="dl-chevron" aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="dl-all">
-          {up.items.map((d) => (
-            <div key={d.kind} className={`dl${d.passed ? " passed" : ""}`}>
-              <span className="dl-label">{DEADLINE_LABELS[d.kind]}</span>
-              <span className="dl-time">{d.passed ? "Closed" : deadlineTime(d.at, now)}</span>
-            </div>
-          ))}
+      <span className="dl-gw">GW{up.event}</span>
+      {left.map((d) => (
+        <div key={d.kind} className="dl">
+          <span className="dl-label">{DEADLINE_LABELS[d.kind]}</span>
+          <span className="dl-time">{deadlineTime(d.at, now)}</span>
         </div>
-      )}
+      ))}
+      <span className="dl-in">{countdown(left[0].at, now)}</span>
     </section>
   );
 }
