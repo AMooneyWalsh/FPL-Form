@@ -1,5 +1,7 @@
 # Backlog (market research, 1 Oct 2026)
 
+Newer: `docs/review-2026-12.md` (15 Dec 2026) has a full site review, bug list and a second round of competitor ideas.
+
 What similar sites offer that we don't, and which of those fit this league. Nothing here is agreed yet; the owner picks.
 
 ## Who we looked at
