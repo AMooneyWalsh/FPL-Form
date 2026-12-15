@@ -3,6 +3,7 @@ import type { Player } from "../../shared/types";
 import { isOut, waiverSuggestions, weakestAt } from "../../shared/waivers";
 import { Explainer, FixtureChips, PlayerName } from "./bits";
 import type { LeagueData } from "./data";
+import { pts } from "../../shared/words";
 
 const POSITIONS = ["All", "GKP", "DEF", "MID", "FWD"] as const;
 type Filter = (typeof POSITIONS)[number];
@@ -63,7 +64,7 @@ export function SuggestionsPage({ data, myTeam }: { data: LeagueData; myTeam: nu
                 <span className="player-meta">{i + 1}.</span> <PlayerName id={s.player.id} data={data} />
               </span>
               <span className="sugg-rating" title="Rating">
-                {s.rating}
+                {s.rating.toFixed(1)}
               </span>
             </div>
             <div className="sugg-stats">{stats(s.player)}</div>
@@ -86,7 +87,7 @@ export function SuggestionsPage({ data, myTeam }: { data: LeagueData; myTeam: nu
 function stats(p: Player): string {
   const parts = [
     `Form ${p.form.toFixed(1)}`,
-    `${p.totalPoints} pts`,
+    pts(p.totalPoints),
     `${p.pointsPerGame.toFixed(1)} a game`,
     `${p.starts} starts`,
   ];

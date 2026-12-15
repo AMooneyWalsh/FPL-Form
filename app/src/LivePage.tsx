@@ -33,6 +33,7 @@ import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
+import { pts } from "../../shared/words";
 
 export const LIVE_VIEWS = [
   { id: "matches", label: "Matches", hint: "This week's head to heads, as they happen" },
@@ -219,24 +220,27 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
           {phase === "upcoming" && firstKickoff(gw) && `First kick-off ${formatKickoff(firstKickoff(gw)!)}.`}
         </p>
         {hasLineups && (
-          <p className="hint">
-            <span className="lv-key">
-              {(
-                [
-                  ["playing", "playing now"],
-                  ["on-bench", "on the bench"],
-                  ["not-in-squad", "not in squad"],
-                  ["played", "played"],
-                  ["to-play", "to play"],
-                ] as const
-              ).map(([status, label]) => (
-                <span key={status}>
-                  <Dot status={status} /> {label}
-                </span>
-              ))}
-            </span>{" "}
-            <br />Tap a match for lineups, a player for his points.
-          </p>
+          <>
+            <p className="hint">Tap a match for lineups, a player for his points.</p>
+            {/* The dot key folds away: it's only needed once you've opened a lineup. */}
+            <Explainer label="What the dots mean">
+              <p className="lv-key">
+                {(
+                  [
+                    ["playing", "playing now"],
+                    ["on-bench", "on the bench"],
+                    ["not-in-squad", "not in squad"],
+                    ["played", "played"],
+                    ["to-play", "to play"],
+                  ] as const
+                ).map(([status, label]) => (
+                  <span key={status}>
+                    <Dot status={status} /> {label}
+                  </span>
+                ))}
+              </p>
+            </Explainer>
+          </>
         )}
         {!gwConfirmed(ctx) && ctx.matches.some((m) => isDecided(m, phase)) && (
           <p className="hint">
@@ -490,10 +494,10 @@ function Lineups({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ctx: C
     <div className="lv-lineups" role="table" aria-label="Lineups">
       {rows(h.xi, a.xi, false)}
       <div className="lv-bench-label">
-        Bench <span className="lv-bench-pts">{home.benchPoints} pts</span>
+        Bench <span className="lv-bench-pts">{pts(home.benchPoints)}</span>
       </div>
       <div className="lv-bench-label">
-        Bench <span className="lv-bench-pts">{away.benchPoints} pts</span>
+        Bench <span className="lv-bench-pts">{pts(away.benchPoints)}</span>
       </div>
       {rows(h.bench, a.bench, true)}
     </div>

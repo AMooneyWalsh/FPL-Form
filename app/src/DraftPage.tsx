@@ -1,3 +1,4 @@
+import { pts } from "../../shared/words";
 import type { ShareBlock } from "../../shared/share";
 import { Fragment, useMemo, useState } from "react";
 import { draftGrades, draftOnlyTable, hindsightRedraft, pickReports, squadOrigins, type Origins, type PickReport } from "../../shared/draft";
@@ -164,7 +165,7 @@ function StealsAndBusts({ reports, data, myTeam }: { reports: PickReport[]; data
         list.map((p) => ({
           id: p.entryId,
           label: full ? `${player(p.element)} (pick ${p.index}, ${name(p.entryId)}, ${ordinal(p.pointsRank)} best)` : `${player(p.element)} (pick ${p.index}, ${name(p.entryId)})`,
-          value: `${p.points} pts`,
+          value: pts(p.points),
         })),
         myTeam,
       );
@@ -212,7 +213,7 @@ function PickList({ title, picks, data, myTeam }: { title: string; picks: PickRe
             </div>
             <div className="note">
               Pick {p.index} by <Manager id={p.entryId} data={data} />
-              {p.wasAuto && " (auto)"} · {p.points} pts, {ordinal(p.pointsRank)} best
+              {p.wasAuto && " (auto)"} · {pts(p.points)}, {ordinal(p.pointsRank)} best
             </div>
           </li>
         ))}
@@ -366,7 +367,7 @@ function SquadOrigins({ origins, data, myTeam }: { origins: Origins[]; data: Lea
             <div key={o.entryId} className={o.entryId === myTeam ? "origin-row is-mine" : "origin-row"}>
               <div className="origin-name">
                 <Manager id={o.entryId} data={data} />
-                <span className="player-meta"> {total(o)} pts</span>
+                <span className="player-meta"> {pts(total(o))}</span>
               </div>
               <div className="bar" role="img" aria-label={ORIGINS.map(({ key, label }) => `${label} ${o.points[key]}`).join(", ")}>
                 {ORIGINS.map(({ key, label }, i) =>
@@ -375,13 +376,13 @@ function SquadOrigins({ origins, data, myTeam }: { origins: Origins[]; data: Lea
                       key={key}
                       className={`seg s${i + 1}`}
                       style={{ flexGrow: o.points[key] / sum }}
-                      title={`${label}: ${o.points[key]} pts (${Math.round((o.points[key] / sum) * 100)}%)`}
+                      title={`${label}: ${pts(o.points[key])} (${Math.round((o.points[key] / sum) * 100)}%)`}
                     />
                   ) : null,
                 )}
               </div>
               <div className="note origin-counts">
-                {ORIGINS.map(({ key, label }) => `${label} ${o.points[key]} pts / ${o.squad[key]} now`).join(" · ")}
+                {ORIGINS.map(({ key, label }) => `${label} ${pts(o.points[key])} / ${o.squad[key]} now`).join(" · ")}
               </div>
             </div>
           );
@@ -412,7 +413,7 @@ function redraftRoundCard(redraft: ReturnType<typeof hindsightRedraft>, round: n
     const c = drafted.get(element);
     return c ? `Pick ${c.index}, ${name(c.entry)}` : "Undrafted";
   };
-  const sleptLine = slept ? `Slept on: ${player(slept.hindsight)}, ${slept.hindsightPoints} pts, ${went(slept.hindsight)}. ` : "";
+  const sleptLine = slept ? `Slept on: ${player(slept.hindsight)}, ${pts(slept.hindsightPoints)}, ${went(slept.hindsight)}. ` : "";
   return sectionCard(data, {
     title: `Redraft: round ${round}`,
     subtitle: `Picks ${picks[0].index} to ${picks.at(-1)!.index}, knowing what we know now`,

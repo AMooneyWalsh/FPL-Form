@@ -4,12 +4,13 @@ import { tradeLedger, tradeVerdicts, waiverRecord } from "../../shared/moves";
 import { fixtureLuck, headToHead, scores, streaks, type Score } from "../../shared/results";
 import { slug, type ShareBlock, type ShareCard, type ShareStat } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
-import { Manager, PlayerName, Pts, SectionHead, StatTile, useShownManager, type StatRank } from "./bits";
+import { Manager, OnThisPage, PlayerName, Pts, SectionHead, StatTile, type StatRank, useShownManager } from "./bits";
 import type { LeagueData } from "./data";
 import { ManagerOdds } from "./OddsPage";
 import { ShareButton } from "./ShareButton";
 import { rivalryLink } from "./RivalryView";
 import { TradeCard } from "./TradesPage";
+import { pts } from "../../shared/words";
 
 /** One manager's page (#/manager/123): everything about them in one place. */
 export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData; myTeam: number | null }) {
@@ -112,6 +113,7 @@ export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData
           )
         )}
       </section>
+      <OnThisPage />
 
       <ManagerOdds id={id} data={data} />
 
@@ -178,7 +180,7 @@ export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData
             {[...squad.played, ...squad.bench].map((p, i) => (
               <li key={p} className={i >= squad.played.length ? "muted" : undefined}>
                 <PlayerName id={p} data={data} />
-                <span className="player-meta"> {lastGw.points[p] ?? 0} pts</span>
+                <span className="player-meta"> {pts(lastGw.points[p] ?? 0)}</span>
               </li>
             ))}
           </ul>
@@ -449,7 +451,7 @@ function SeasonSummary({
           {s.top.map((t, i) => (
             <li key={t.element}>
               {i === 0 ? "Top scorer" : `${ordinal(i + 1)}`}: <PlayerName id={t.element} data={data} />{" "}
-              <span className="player-meta">{t.points} pts</span>
+              <span className="player-meta">{pts(t.points)}</span>
             </li>
           ))}
         </ul>

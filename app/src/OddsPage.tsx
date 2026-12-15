@@ -3,7 +3,7 @@ import { lowestEachWeek, nextEventToPlay, seasonOdds, squadStrength, type OddsRo
 import { lastFinishedEvent } from "../../shared/results";
 import type { Envelope, Player } from "../../shared/types";
 import { useApi } from "./api";
-import { Explainer, Manager, ScrollTable, SectionHead } from "./bits";
+import { Explainer, Manager, OnThisPage, ScrollTable, SectionHead } from "./bits";
 import { PageShare, ShareButton } from "./ShareButton";
 import type { ShareBlock } from "../../shared/share";
 import { sectionCard, who } from "./shareCards";
@@ -138,6 +138,7 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
 
   return (
     <>
+      <OnThisPage />
       {odds.length > 0 && (
         <PageShare
           what="the season odds, prizes and forfeits"

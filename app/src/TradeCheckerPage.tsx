@@ -12,6 +12,7 @@ import type { Player } from "../../shared/types";
 import { clubDifficulty, fixtureRun } from "../../shared/waivers";
 import { Explainer, FixtureChips, hashParams, InjuryFlag, PlayerName, replaceHashParams } from "./bits";
 import type { LeagueData } from "./data";
+import { pts } from "../../shared/words";
 
 /** Singular and plural, for sentences like "2 defenders and 1 midfielder". */
 export const POSITION_WORDS: Record<Position, [string, string]> = {
@@ -479,7 +480,7 @@ function TradePlayers({
             </span>
           </div>
           <div className="sugg-stats">
-            Form {p.form.toFixed(1)} · {p.pointsPerGame.toFixed(1)} a game · {p.totalPoints} pts this season · draft rank{" "}
+            Form {p.form.toFixed(1)} · {p.pointsPerGame.toFixed(1)} a game · {pts(p.totalPoints)} this season · draft rank{" "}
             {p.draftRank}
           </div>
           {p.news && <div className="sugg-stats">{p.news}</div>}

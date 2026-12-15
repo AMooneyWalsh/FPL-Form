@@ -70,12 +70,14 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 | `Tag` | Small status label. Tones: `good`, `warn`, `bad`, `neutral`, `mine`, `live`. |
 | `InjuryFlag` | Out / Ban / 75% next to a player's name (a `Tag`). |
 | `StatTile` | One number with a label and optional league rank. Put 2 to 4 in a `.stat-row`. |
-| `ScrollTable` | Every data table goes in one. On a phone it scrolls sideways with the first column frozen and fades the edge that has more. |
+| `ScrollTable` | Every data table goes in one. On a phone it scrolls sideways with the first column frozen and fades the edge that has more. Until it has been scrolled, a small "Swipe the table for more columns →" line sits under any table with columns off the right edge. |
 | `RowNo` | A place or pick number at the start of a frozen first cell ("1", "3rd"). |
 | `ShowFilter` | "Show: Everyone / Me / any manager" for long lists. Shared across pages. |
 | `PlayerName`, `Manager` | Every player and manager name, always a link to their page. Never inside a button. |
 | `Pts` | A points number; `signed` shows +/- in good/bad colours. |
 | `ShareButton` (`ShareButton.tsx`) | The small quiet "Share" pill. Draws a picture of a match, trade or manager and opens a preview with Share and Save image. Give it `full` too and the preview offers "Phone size" or "Full data" (`.chips.share-size`). Never inside a `.fold-btn` or a link. See `docs/share-cards.md`. |
+| `PageShare` (`ShareButton.tsx`) | The whole-page picture: a `.page-share` row (hint on the left, "Share page" on the right) above the first section, so it never sits on top of a section's own Share. |
+| `OnThisPage` | "On this page" jump chips, built from the page's section `h2`s. Shows itself only with 3 or more sections. Use on long pages. |
 
 CSS-only patterns: `.card` (and `.mine-card`), `.table-wrap` + `table.data` (with `tr.mine`), `.notice` / `.notice.warn` / `.notice.error`, `.chips` + `.chip-btn`, `.form` + `.chip.W/D/L`, `.fdr-1..5`, `.hint`, `a.link`.
 
@@ -91,10 +93,12 @@ CSS-only patterns: `.card` (and `.mine-card`), `.table-wrap` + `table.data` (wit
 - Anything that grows all season (trades, waiver battles, matches) folds. Show the newest or most relevant open and the rest as one or two line summaries you tap to open.
 - What starts open: things happening now (a live match), and things about you (a match with your players in it). Open/closed is only a starting point; once someone taps, leave it alone, even when the data refreshes.
 - Matches are listed by day in kick-off order, with day headings ("Today", "Saturday 17 October") and each kick-off time, before, during and after the gameweek.
+- Lists that grow without end (every trade) show the newest 10 and a "Show all N" button.
 - Section menus (`SubNav`) fade at an edge when there are more chips past it.
 
 ## Words
 
 - Plain English. No jargon a new friend wouldn't know (we replaced "on paper" with "in all", "drop gone" with "void", "vs slot" with "vs draft spot", "outbid" with "lost out"); if a number needs a name, explain it in an `Explainer`.
 - One line of `.hint` under a section title at most. Anything longer goes in an `Explainer`.
+- Points always through `pts()` (`shared/words.ts`): "1 pt", "2 pts".
 - Friendly and a bit cheeky ("Jammiest", "Most robbed") is the house style. No em dashes.

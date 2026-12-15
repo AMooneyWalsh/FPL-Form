@@ -9,6 +9,7 @@ import type { LeagueData } from "./data";
 import { deadlineTime } from "./format";
 import { ShareButton } from "./ShareButton";
 import { linesRows, sectionCard } from "./shareCards";
+import { pts } from "../../shared/words";
 
 export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const [who, setWho] = useShownManager();
@@ -55,7 +56,7 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
             kind: "lines",
             title: "Best free agent signings",
             rows: linesRows(
-              best.map((f) => ({ id: f.entryId, label: `${player(f.elementIn)} (${name(f.entryId)}, GW${f.event})`, value: `${f.points} pts` })),
+              best.map((f) => ({ id: f.entryId, label: `${player(f.elementIn)} (${name(f.entryId)}, GW${f.event})`, value: pts(f.points) })),
               myTeam,
             ),
           },
@@ -135,7 +136,7 @@ export function WaiversPage({ data, myTeam }: { data: LeagueData; myTeam: number
               </div>
               <div className="player-meta">
                 GW{f.event} · dropped <PlayerName id={f.elementOut} data={data} detail={false} /> ·{" "}
-                <strong>{f.points} pts</strong> since{!f.stillOwned && " (let go again)"}
+                <strong>{pts(f.points)}</strong> since{!f.stillOwned && " (let go again)"}
               </div>
             </li>
           ))}
@@ -231,7 +232,7 @@ export function Battle({
           <span className="battle-pts">
             {withEvent && `GW${b.event}`}
             {withEvent && b.winner !== null && " · "}
-            {b.winner !== null && `${b.winnerPoints} pts for ${data.labels.get(b.winner)}`}
+            {b.winner !== null && `${pts(b.winnerPoints)} for ${data.labels.get(b.winner)}`}
             {b.winner !== null && !b.stillOwned && data.seasons.lastEvent >= b.event && " (since dropped)"}
           </span>
         )}
@@ -240,7 +241,7 @@ export function Battle({
         {b.claims.map((c) => (
           <span key={c.entryId} className={`claim ${c.result === "a" ? "won" : ""} ${c.entryId === myTeam ? "is-mine" : ""}`}>
             <Manager id={c.entryId} data={data} />
-            {c.result === "do" && <span className="claim-why"> (void)</span>}
+            {c.result === "do" && <span className="claim-why">(void)</span>}
           </span>
         ))}
       </div>
