@@ -161,65 +161,19 @@ body {
 
 /* Deadlines: one tappable line for the next one, the other two underneath when opened. */
 .deadlines {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
   margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-lg);
   background: var(--on-brand-subtle);
   font-size: var(--fs-sm);
   line-height: 1.3;
 }
 
-.dl-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 36px;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .dl-gw {
   font-weight: 700;
-}
-
-.dl-next {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dl-in {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.dl-chevron {
-  width: 6px;
-  height: 6px;
-  margin: 0 2px 3px 2px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  opacity: 0.75;
-}
-
-.dl-summary[aria-expanded="true"] .dl-chevron {
-  transform: rotate(-135deg);
-  margin-bottom: -3px;
-}
-
-.dl-all {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
-  padding: 0 var(--sp-3) var(--sp-2);
 }
 
 .dl {
@@ -233,16 +187,29 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   opacity: 0.75;
+  white-space: nowrap;
 }
 
 .dl-time {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-.dl.passed .dl-time {
-  font-weight: 400;
-  opacity: 0.6;
+.dl-in {
+  margin-left: auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Small phones: let the labels wrap rather than overlap. */
+@media (max-width: 379px) {
+  .deadlines {
+    column-gap: var(--sp-3);
+  }
+
+  .dl-label {
+    white-space: normal;
+  }
 }
 
 .notice {
@@ -3854,18 +3821,6 @@ button.link.lv-bonus-all {
 /* Jumping to a section stops below the sticky tabs and section menu. */
 main section {
   scroll-margin-top: 112px;
-}
-
-/* The deadline bar's second deadline ("· Waivers Fri 12:00"): only where it fits. Tapping the bar shows all three anyway. */
-.dl-then {
-  font-weight: 400;
-  opacity: 0.85;
-}
-
-@media (max-width: 459px) {
-  .dl-then {
-    display: none;
-  }
 }
 
 /* Stats > Lineups: one card per week someone left points on the bench. */
