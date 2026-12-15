@@ -5,6 +5,7 @@
 import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
+import { archiveStatus, runArchive } from "./archive";
 import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayersPayload, SquadRules, UpcomingFixture } from "../shared/types";
 
 export interface Env {
@@ -14,6 +15,10 @@ export interface Env {
   CLASSIC_LEAGUE_ID?: string;
   /** Optional: long-lived copies. The site works without it. */
   LAST_GOOD?: KVNamespace;
+  /** Optional: the season archive (D1). The timed job does nothing without it. See docs/archive.md. */
+  DB?: D1Database;
+  /** e.g. "2026-27": labels the archive's rows. Changes every season with LEAGUE_ID. */
+  SEASON?: string;
   ASSETS: Fetcher;
 }
 
@@ -77,6 +82,11 @@ export function resetCachesForTests() {
 }
 
 export default {
+  /** Every 10 minutes (wrangler.jsonc "triggers"): save what FPL has into the archive. */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runArchive(env).then((r) => console.log(`archive ${r}`)));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.hostname.startsWith("www.")) {
@@ -92,6 +102,9 @@ export default {
     const name = url.pathname.slice("/api/".length).replace(/\/$/, "");
     if (name === "config") {
       return json({ leagueId: Number(env.LEAGUE_ID), defaultEntryId: Number(env.DEFAULT_ENTRY_ID) }, 200, 300);
+    }
+    if (name === "archive") {
+      return json(await archiveStatus(env), 200, 60);
     }
     const gwMatch = /^gw\/(\d{1,2})$/.exec(name);
     if (gwMatch) {

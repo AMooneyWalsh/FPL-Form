@@ -3867,3 +3867,64 @@ main section {
     display: none;
   }
 }
+
+/* Stats > Lineups: one card per week someone left points on the bench. */
+.blunders {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.blunder-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.blunder-line {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Live match card: each side's chance of winning, as a split bar with the numbers under it. */
+.lv-chance {
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+
+.lv-chance-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.lv-chance-bar span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.lv-chance-bar .home {
+  background: var(--brand);
+}
+
+.lv-chance-bar .draw {
+  background: var(--line);
+}
+
+.lv-chance-bar .away {
+  background: var(--mine-edge);
+}
+
+.lv-chance-words {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.lv-chance-words strong {
+  color: var(--text);
+}
