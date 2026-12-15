@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { passedThrough, playerJourney, waiverBattles, type Stint, type StintEnd } from "../../shared/moves";
-import { foldText, Manager, PlayerName, playerSearchText } from "./bits";
+import { foldText, Manager, PlayerName, playerSearchText, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
+import { useApi } from "./api";
+import { GameByGame, PlayerOverview } from "./PlayerStats";
+import type { Envelope, PlayerSummary } from "../../shared/types";
 import { pts } from "../../shared/words";
 
 const HOW: Record<Stint["how"], string> = {
@@ -80,11 +83,22 @@ export function PlayerPage({ id, data, myTeam }: { id: number; data: LeagueData;
     () => playerJourney(id, data.seasons, { transactions: data.transactions, trades: data.trades, draft: data.draft }),
     [id, data],
   );
-  if (!data.players.has(id)) return <p className="notice">Couldn't find that player.</p>;
+  const summary = useApi<Envelope<PlayerSummary>>(data.players.has(id) ? `/api/player/${id}` : null, 600);
+  const p = data.players.get(id);
+  if (!p) return <p className="notice">Couldn't find that player.</p>;
+  const matches = summary.status === "ready" ? summary.value.data.matches : null;
   return (
     <section>
-      <Journey id={id} stints={stints} data={data} myTeam={myTeam} />
-      {stints.length === 0 && <p className="notice">Nobody in the league has owned him this season.</p>}
+      <PlayerOverview p={p} data={data} matches={matches} myTeam={myTeam} />
+      <SectionHead title="In our league" />
+      {stints.length > 0 ? (
+        <Journey id={id} stints={stints} data={data} myTeam={myTeam} />
+      ) : (
+        <p className="notice">Nobody in the league has owned him this season.</p>
+      )}
+      {summary.status === "loading" && <p className="hint">Loading his matches…</p>}
+      {summary.status === "error" && <p className="notice warn">Couldn't get his matches from FPL just now. It'll try again shortly.</p>}
+      <GameByGame p={p} data={data} matches={matches} myTeam={myTeam} />
       <a className="link" href="#/moves/players">
         Search another player
       </a>
@@ -93,9 +107,6 @@ export function PlayerPage({ id, data, myTeam }: { id: number; data: LeagueData;
 }
 
 function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; data: LeagueData; myTeam: number | null }) {
-  // Who has him today (after this week's waivers and trades), not just at the last gameweek played.
-  const now = data.owners.get(id);
-  const owner = now ? { entryId: now } : null;
   const hops = passedThrough(id, data.trades, data.seasons);
   const battles = useMemo(() => waiverBattles(data.transactions, data.seasons), [data]);
   /** Where the move that brought him to this manager can be seen in full, if anywhere. */
@@ -107,10 +118,6 @@ function Journey({ id, stints, data, myTeam }: { id: number; stints: Stint[]; da
   };
   return (
     <article className="card">
-      <header className="card-head">
-        <PlayerName id={id} data={data} />
-        <span className="verdict">{owner ? `Now: ${data.labels.get(owner.entryId)}` : "Unowned now"}</span>
-      </header>
       <ol className="journey">
         {stints.map((s, i) => (
           <li key={i} className={s.entryId === myTeam ? "is-mine" : undefined}>

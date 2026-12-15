@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import bootstrap from "../fixtures/bootstrap-static.json";
 import classic from "../fixtures/classic-2757.json";
-import worker, { resetCachesForTests, toTeamSheets, trimClassic, trimPlayers, type Env } from "./index";
+import elementSummary from "../fixtures/element-summary-1.json";
+import type { PlayerSummary } from "../shared/types";
+import worker, { resetCachesForTests, toTeamSheets, trimClassic, trimPlayerSummary, trimPlayers, type Env } from "./index";
 
 class FakeKv {
   store = new Map<string, string>();
@@ -436,5 +438,23 @@ describe("toTeamSheets", () => {
     expect(out.announced).toEqual(["ARS"]);
     expect(out.players[100]).toBe("start");
     expect(out.players[500]).toBeUndefined();
+  });
+});
+
+describe("trimPlayerSummary", () => {
+  const { matches } = JSON.parse(trimPlayerSummary(JSON.stringify(elementSummary))) as PlayerSummary;
+
+  it("keeps one row per match, oldest first", () => {
+    expect(matches.length).toBe(elementSummary.history.length);
+    expect(matches.map((m) => m.event)).toEqual([...matches.map((m) => m.event)].sort((a, b) => a - b));
+  });
+
+  it("turns FPL's fields into numbers", () => {
+    const gw15 = matches.find((m) => m.event === 15)!;
+    expect(gw15).toMatchObject({ detail: "BOU (H) 4-1", opponent: 3, points: 2, minutes: 90, saves: 2, goalsConceded: 1, xg: 0 });
+  });
+
+  it("copes with a player who hasn't played", () => {
+    expect(JSON.parse(trimPlayerSummary(JSON.stringify({ fixtures: [], history: [] })))).toEqual({ matches: [] });
   });
 });

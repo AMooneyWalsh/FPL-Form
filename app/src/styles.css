@@ -622,6 +622,20 @@ table.data {
   font-weight: 600;
 }
 
+/* A player's page: his name as the card title, news under it. */
+.player-title {
+  margin: 0;
+  color: var(--text);
+}
+
+.player-card .hint {
+  margin: 0;
+}
+
+.player-news {
+  margin: var(--sp-2) 0 0;
+}
+
 .verdict.win {
   color: var(--good);
 }
@@ -2232,6 +2246,7 @@ a.team {
 .stat-label {
   font-size: var(--fs-sm);
   color: var(--muted);
+  text-align: center;
 }
 
 .squad-list li {

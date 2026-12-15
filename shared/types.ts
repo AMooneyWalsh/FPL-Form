@@ -148,6 +148,37 @@ export interface Player {
   added?: string;
 }
 
+/** One match a player was in, from Draft's element-summary (one row per fixture, so two in a double gameweek). */
+export interface PlayerMatch {
+  event: number;
+  /** FPL's own one-line summary, e.g. "BOU (H) 4-1". */
+  detail: string;
+  opponent: number;
+  points: number;
+  minutes: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  goalsConceded: number;
+  saves: number;
+  bonus: number;
+  bps: number;
+  /** Defensive contributions (tackles, blocks, recoveries...), the count DefCon points come from. */
+  defcon: number;
+  yellow: number;
+  red: number;
+  ownGoals: number;
+  penaltiesSaved: number;
+  penaltiesMissed: number;
+  xg: number;
+  xa: number;
+}
+
+/** /api/player/{id}: every match he's played this season, oldest first. */
+export interface PlayerSummary {
+  matches: PlayerMatch[];
+}
+
 /** An upcoming Premier League match, from bootstrap-static. */
 export interface UpcomingFixture {
   event: number;

@@ -6,7 +6,7 @@ import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
 import { archiveStatus, runArchive } from "./archive";
-import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayersPayload, SquadRules, UpcomingFixture } from "../shared/types";
+import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, SquadRules, UpcomingFixture } from "../shared/types";
 
 export interface Env {
   LEAGUE_ID: string;
@@ -129,6 +129,12 @@ export default {
     const shirtMatch = /^shirt\/(\d{1,3})(_1)?$/.exec(name);
     if (shirtMatch) {
       return serveShirt(shirtMatch[1], !!shirtMatch[2], ctx);
+    }
+    const playerMatch = /^player\/(\d{1,4})$/.exec(name);
+    if (playerMatch) {
+      // Any league's players are the same, so the cache key leaves the league out.
+      const id = playerMatch[1];
+      return respond(() => cached(`player:${id}`, 10 * MINUTE, env, ctx, async () => trimPlayerSummary(await fetchUpstream(`element-summary/${id}`))));
     }
     const route = ROUTES[name];
     if (!route) {
@@ -604,6 +610,36 @@ const FPL_MAIN = "https://fantasy.premierleague.com/api/";
 const FPL_FIXTURES = `${FPL_MAIN}fixtures/?future=1`;
 
 /** Main-game fixtures still to be played, with FPL's 1-5 difficulty for each side. */
+/** One player's matches this season for his page, keeping only what it shows. */
+export function trimPlayerSummary(raw: string): string {
+  const { history = [] } = JSON.parse(raw) as { history?: Record<string, unknown>[] };
+  const n = (v: unknown) => Number(v ?? 0) || 0;
+  const matches: PlayerMatch[] = history.map((h) => ({
+    event: n(h.event),
+    detail: String(h.detail ?? ""),
+    opponent: n(h.opponent_team),
+    points: n(h.total_points),
+    minutes: n(h.minutes),
+    goals: n(h.goals_scored),
+    assists: n(h.assists),
+    cleanSheets: n(h.clean_sheets),
+    goalsConceded: n(h.goals_conceded),
+    saves: n(h.saves),
+    bonus: n(h.bonus),
+    bps: n(h.bps),
+    defcon: n(h.defensive_contribution),
+    yellow: n(h.yellow_cards),
+    red: n(h.red_cards),
+    ownGoals: n(h.own_goals),
+    penaltiesSaved: n(h.penalties_saved),
+    penaltiesMissed: n(h.penalties_missed),
+    xg: n(h.expected_goals),
+    xa: n(h.expected_assists),
+  }));
+  matches.sort((a, b) => a.event - b.event);
+  return JSON.stringify({ matches } satisfies PlayerSummary);
+}
+
 export function trimFixtures(raw: string): string {
   const list = JSON.parse(raw) as {
     event: number | null;
