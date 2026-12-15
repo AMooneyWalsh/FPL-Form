@@ -157,8 +157,9 @@ export function App() {
   );
 }
 
-const DEADLINE_LABELS: Record<DeadlineKind, string> = { trades: "Trades", waivers: "Waivers", team: "Team deadline" };
-const NEXT_LABELS: Record<DeadlineKind, string> = { trades: "Trades close", waivers: "Waivers", team: "Team deadline" };
+// Trades close with waivers in this league (see shared/deadlines.ts), so they share a line.
+const DEADLINE_LABELS: Record<DeadlineKind, string> = { trades: "Trades", waivers: "Trades & waivers", team: "Team deadline" };
+const NEXT_LABELS: Record<DeadlineKind, string> = { trades: "Trades close", waivers: "Trades & waivers", team: "Team deadline" };
 
 /**
  * The next gameweek's deadlines, in the viewer's own time zone. One line for
@@ -174,7 +175,7 @@ function DeadlineBanner({ data }: { data: LeagueData }) {
   const up = upcomingDeadlines(data.deadlines, now);
   if (!up) return null;
   const next = up.items.find((d) => d.kind === up.next)!;
-  // The one after (usually waivers after trades), shown too where there's room.
+  // The one after, shown too where there's room (the team deadline isn't: it's always last).
   const then = up.items.find((d) => !d.passed && d.kind !== next.kind && d.kind !== "team");
   return (
     <section className="deadlines" aria-label={`Gameweek ${up.event} deadlines`}>
