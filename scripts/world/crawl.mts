@@ -336,7 +336,8 @@ async function main() {
   w.flush();
 
   // 5. Trades and pick-ups, once a gameweek.
-  if (state.trades < lastFinished) {
+  // Steps 5 and 6 fetch a lot; skip them on a day the write budget is already spent.
+  if (state.trades < lastFinished && w.budget() > 0) {
     const ids = [...leagues.values()].filter((l) => l.t !== "n").map((l) => l.id);
     const ok = await each(
       ids,
@@ -351,7 +352,7 @@ async function main() {
     if (ok && w.budget() > 0) state.trades = lastFinished;
     w.flush();
   }
-  if (state.moves < lastFinished) {
+  if (state.moves < lastFinished && w.budget() > 0) {
     const ok = await each(
       [...leagues.keys()],
       async (id) => {
