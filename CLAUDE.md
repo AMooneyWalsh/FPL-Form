@@ -23,6 +23,7 @@ A website for a group of friends who play Fantasy Premier League Draft. Planning
 - **Changing anything visual? Read `docs/design-system.md` first** (tokens, colours by meaning, shared pieces). See it live at `#/styleguide`.
 - Feature ideas live in `docs/backlog.md`.
 - Season archive: the Worker saves everything from FPL into a D1 database every 10 minutes (`docs/archive.md`). Change `SEASON` with `LEAGUE_ID` each August.
+- Every league: a nightly GitHub Action collects all public Draft leagues into the same database, numbers and ids only, never other leagues' names (`docs/world.md`).
 - See `docs/architecture.md` (agreed plan), `docs/existing-app.md` and `docs/fpl-draft-api.md`.
 
 - **Live site:** https://draftyinhere.com (bought 9 Oct 2026 via Cloudflare Registrar, auto-renews; set in `wrangler.jsonc` `routes`, www redirects to it). The old https://drafty-in-here.amooneywalsh.workers.dev still works. (Cloudflare Workers Builds deploys `main` automatically). Cloudflare doesn't build PR branches (it tried on PRs #2-#4 on 30 Sept, failed instantly, and hasn't since), so there are no preview URLs; the GitHub `check` job is the real gate.

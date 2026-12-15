@@ -86,6 +86,10 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
+### Every league (15 Dec, `docs/world.md`)
+
+- A nightly GitHub Action collects every public Draft league (about 84,000 active) into D1 `world_*` tables, and works out stats the site reads at `/api/world/{key}`. Pages to use it are still to build.
+
 ### Lineups, win chance and the season archive (15 Dec)
 
 - Stats > Lineups (`shared/lineups.ts`, `LineupsView.tsx`): each week's score against the best legal XI from the same 15, season table, last week, and the season's bench blunders. The manager page's "Bench pts" tile is now "Left on bench".

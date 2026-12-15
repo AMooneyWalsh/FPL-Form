@@ -4,3 +4,4 @@ dist/
 .dev.vars
 fixtures/gw/
 .claude/worktrees/
+.world/
