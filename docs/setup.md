@@ -20,9 +20,10 @@ From then on, every change merged into `main` goes live on its own.
 
 - `npm install`, then `npm run check` runs typecheck, tests and build (same as CI).
 - `npm run dev` runs Vite on 5173 and proxies `/api` to `wrangler dev` on 8787 (run `npx wrangler dev` alongside).
-- In the Claude cloud sandbox, `wrangler dev` can't reach FPL (workerd bypasses the sandbox proxy, gets 403). Test the Worker with the mocked unit tests and the UI against `fixtures/` instead.
+- In the Claude cloud sandbox `wrangler dev` used to get 403 from FPL; on 15 Dec 2026 it worked. `npx wrangler dev --test-scheduled` plus `curl localhost:8787/__scheduled` runs the archive job against a local D1 (add a `d1_databases` entry with any id in a copy of the config).
 - Refresh fixtures with curl from `https://draft.premierleague.com/api/...` (works through the sandbox proxy). `fixtures/fpl-fixtures.json` comes from the main game instead: `https://fantasy.premierleague.com/api/fixtures/?future=1`.
-- Settings: `LEAGUE_ID` and `DEFAULT_ENTRY_ID` in `wrangler.jsonc`. Change `LEAGUE_ID` each August.
+- Settings: `LEAGUE_ID`, `DEFAULT_ENTRY_ID` and `SEASON` in `wrangler.jsonc`. Change `LEAGUE_ID` and `SEASON` each August.
+- Season archive: a D1 database bound as `DB`. See `docs/archive.md`.
 - Optional KV "last good" store: create a KV namespace (Cloudflare dashboard, Storage & Databases, KV) and add it to `wrangler.jsonc` as `"kv_namespaces": [{ "binding": "LAST_GOOD", "id": "<namespace id>" }]`. Don't rely on Wrangler's auto-provisioning (no id): it failed the Workers Builds preview build on PR #2. Without it the site still works, it just can't show saved data in a brand new Worker instance while FPL is down.
 
 ## Layout

@@ -84,6 +84,7 @@ Once step 4 is done, the new site can replace the old one. Until then the old `i
 - Vite + React + TypeScript single-page app.
 - One Cloudflare Worker with static assets: serves the built SPA and the `/api/*` routes from the same project and domain (no CORS). Note: this is the current Cloudflare recommendation over Pages + Functions. Address becomes `<name>.workers.dev` rather than `.pages.dev`. Same cost and free tier.
 - Workers KV for a "last good response" copy of each upstream call.
+- Cloudflare D1 (added Dec 2026, owner's pick): the season archive, filled by a 10-minute timed job. See `docs/archive.md`.
 - GitHub Actions: typecheck, lint, unit tests on every PR. Cloudflare's GitHub integration builds a preview URL per PR and deploys `main` on merge.
 - Owner decision 2026-09-30: Claude merges its own PRs once CI is green; no owner review step. Keep CI strict (typecheck, tests, build) since it's the only gate. Tell the owner in plain English what changed after each merge.
 

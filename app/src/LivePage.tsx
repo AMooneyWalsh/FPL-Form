@@ -34,6 +34,7 @@ import { ShareButton, shareNames } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
+import { asPercents, winChance } from "../../shared/winchance";
 
 export const LIVE_VIEWS = [
   { id: "matches", label: "Matches", hint: "This week's head to heads, as they happen" },
@@ -380,6 +381,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
         </span>
         <MatchSide entry={m.awayEntry} squad={m.away} ctx={ctx} right />
       </button>
+      {m.home && m.away && !decided && <WinChanceBar home={m.home} away={m.away} homeEntry={m.homeEntry} awayEntry={m.awayEntry} ctx={ctx} />}
       {m.home && m.away && phase !== "upcoming" && (
         <div className="share-row lv-share">
           <ShareButton
@@ -402,6 +404,39 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
       )}
       {!open && <span className="sr-only">Tap for lineups</span>}
     </article>
+  );
+}
+
+/** Points a player usually scores in a game: mostly his season average, nudged by recent form. */
+function usualPoints(data: Ctx["data"]) {
+  return (el: number) => {
+    const p = data.players.get(el);
+    if (!p) return 2;
+    return 0.6 * p.pointsPerGame + 0.4 * p.form;
+  };
+}
+
+/** Each side's chance of winning, from the live scores and who's still to play. */
+function WinChanceBar({ home, away, homeEntry, awayEntry, ctx }: { home: LiveSquad; away: LiveSquad; homeEntry: number; awayEntry: number; ctx: Ctx }) {
+  const c = asPercents(winChance(home, away, ctx.gw, usualPoints(ctx.data)));
+  const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
+  return (
+    <div className="lv-chance" title="Each side's chance of winning, from the score now and what their players still to play usually score">
+      <div className="lv-chance-bar" aria-hidden="true">
+        <span className="home" style={{ flexGrow: c.home }} />
+        {c.draw > 0 && <span className="draw" style={{ flexGrow: c.draw }} />}
+        <span className="away" style={{ flexGrow: c.away }} />
+      </div>
+      <p className="lv-chance-words">
+        <span>
+          {name(homeEntry)} <strong>{c.home}%</strong>
+        </span>
+        {c.draw > 0 && <span className="muted">Draw {c.draw}%</span>}
+        <span>
+          <strong>{c.away}%</strong> {name(awayEntry)}
+        </span>
+      </p>
+    </div>
   );
 }
 

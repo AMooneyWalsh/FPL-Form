@@ -11,6 +11,7 @@ import { ShareButton } from "./ShareButton";
 import { rivalryLink } from "./RivalryView";
 import { TradeCard } from "./TradesPage";
 import { pts } from "../../shared/words";
+import { lineupTable, lineupWeeks } from "../../shared/lineups";
 
 /** One manager's page (#/manager/123): everything about them in one place. */
 export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData; myTeam: number | null }) {
@@ -227,7 +228,8 @@ interface Summary {
   playersUsed: number;
   squadsUsed: number;
   top: { element: number; points: number }[];
-  benchPoints: number;
+  /** Points the best XI from the same 15 would have added, all season. */
+  leftOnBench: number;
   sources: { label: string; points: number }[];
   pointsFor: number;
   trades: number;
@@ -246,6 +248,7 @@ function allSummaries(data: LeagueData, ids: number[]): Map<number, Summary> {
     origins: squadOrigins(ids, data.seasons, { transactions: data.transactions, trades: data.trades, draft: data.draft }),
     ledger: tradeLedger(tradeVerdicts(data.trades, data.seasons, data.transactions), ids),
     waivers: waiverRecord(data.transactions, data.seasons, ids),
+    lineups: lineupTable(lineupWeeks(data.seasons.gameweeks, (el) => data.players.get(el)?.position, data.rules)),
   };
   const out = new Map<number, Summary>();
   for (const id of ids) {
@@ -262,6 +265,7 @@ interface SummaryCtx {
   origins: ReturnType<typeof squadOrigins>;
   ledger: ReturnType<typeof tradeLedger>;
   waivers: ReturnType<typeof waiverRecord>;
+  lineups: ReturnType<typeof lineupTable>;
 }
 
 function seasonSummary(data: LeagueData, id: number, ctx: SummaryCtx): Summary | null {
@@ -285,7 +289,6 @@ function seasonSummary(data: LeagueData, id: number, ctx: SummaryCtx): Summary |
   const played = new Set<number>();
   const owned = new Set<number>();
   const pts = new Map<number, number>();
-  let benchPoints = 0;
   for (const gw of data.seasons.gameweeks) {
     const sq = gw.squads[id];
     if (!sq) continue;
@@ -294,7 +297,6 @@ function seasonSummary(data: LeagueData, id: number, ctx: SummaryCtx): Summary |
       pts.set(p, (pts.get(p) ?? 0) + (gw.points[p] ?? 0));
     }
     for (const p of [...sq.played, ...sq.bench]) owned.add(p);
-    for (const p of sq.bench) benchPoints += gw.points[p] ?? 0;
   }
   const top = [...pts].map(([element, points]) => ({ element, points })).sort((a, b) => b.points - a.points).slice(0, 3);
 
@@ -330,7 +332,7 @@ function seasonSummary(data: LeagueData, id: number, ctx: SummaryCtx): Summary |
     playersUsed: played.size,
     squadsUsed: owned.size,
     top,
-    benchPoints,
+    leftOnBench: ctx.lineups.find((r) => r.entryId === id)?.missed ?? 0,
     sources,
     pointsFor: mine.reduce((t, s) => t + s.score, 0),
     trades: ledger?.trades ?? 0,
@@ -420,7 +422,7 @@ function SeasonSummary({
         <StatTile label={`Highest (GW${s.high.event})`} value={String(s.high.score)} rank={rank((x) => x.high.score, "high")} />
         <StatTile label={`Lowest (GW${s.low.event})`} value={String(s.low.score)} rank={rank((x) => x.low.score, "high")} />
         <StatTile label="Average" value={String(s.average)} rank={rank((x) => x.average, "high", ["highest", "lowest"])} />
-        <StatTile label="Bench pts" value={String(s.benchPoints)} rank={rank((x) => x.benchPoints, "low", ["fewest", "most"])} />
+        <StatTile label="Left on bench" value={String(s.leftOnBench)} rank={rank((x) => x.leftOnBench, "low", ["fewest", "most"])} />
       </div>
       <ul className="plain facts">
         {s.bigWin && (
@@ -509,7 +511,7 @@ function managerShareCard(data: LeagueData, id: number, standing: StandingRow, s
           rank: ranked(rank((x) => x.luck.value, "high", ["luckiest", "unluckiest"])),
         },
         { label: "Trade net", value: `${s.tradeNet > 0 ? "+" : ""}${s.tradeNet}`, rank: ranked(rank((x) => x.tradeNet, "high")) },
-        { label: "Bench pts", value: String(s.benchPoints), rank: ranked(rank((x) => x.benchPoints, "low", ["fewest", "most"])) },
+        { label: "Left on bench", value: String(s.leftOnBench), rank: ranked(rank((x) => x.leftOnBench, "low", ["fewest", "most"])) },
       ],
     });
   }
