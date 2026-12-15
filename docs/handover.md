@@ -90,7 +90,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 
 - Stats > Lineups (`shared/lineups.ts`, `LineupsView.tsx`): each week's score against the best legal XI from the same 15, season table, last week, and the season's bench blunders. The manager page's "Bench pts" tile is now "Left on bench".
 - Live > Matches: a win chance bar on each match not yet decided (`shared/winchance.ts`): points so far plus what players still to play usually score (0.6 x points per game + 0.4 x form), normal approximation.
-- Season archive: `worker/archive.ts` saves everything from FPL into D1 every 10 minutes. Waiting on the owner to create the database and send its id. See `docs/archive.md`.
+- Season archive: `worker/archive.ts` saves everything from FPL into D1 every 10 minutes. Database `drafty-archive` connected 15 Dec. See `docs/archive.md`.
 
 ### Bugs and UX fixes from the December review (15 Dec, `docs/review-2026-12.md`)
 

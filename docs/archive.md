@@ -32,7 +32,7 @@ The full catch-up was run locally with `wrangler dev --test-scheduled` and a loc
 ## Setup (once)
 
 1. Cloudflare dashboard, Storage & Databases, D1 SQL Database, Create, name `drafty-archive`.
-2. Add to `wrangler.jsonc`: `"d1_databases": [{ "binding": "DB", "database_name": "drafty-archive", "database_id": "<id>" }]`. The tables are made by the first run.
+2. Added to `wrangler.jsonc` on 15 Dec 2026 (database `drafty-archive`): `"d1_databases": [{ "binding": "DB", "database_name": "drafty-archive", "database_id": "<id>" }]`. The tables are made by the first run.
 
 ## Each August
 

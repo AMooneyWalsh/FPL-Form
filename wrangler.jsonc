@@ -20,8 +20,9 @@
     "SEASON": "2026-27"
   },
   // The season archive job (worker/archive.ts, docs/archive.md): every 10 minutes.
-  // It does nothing until the D1 database below is connected.
   "triggers": { "crons": ["*/10 * * * *"] },
+  // The season archive database (created by the owner 15 Dec 2026). Tables are made by the first run.
+  "d1_databases": [{ "binding": "DB", "database_name": "drafty-archive", "database_id": "77040294-9bf7-43f7-8078-f1c467edd4b9" }],
   // KV (binding LAST_GOOD) is optional and not set up yet: auto-provisioning
   // broke the Workers Builds preview build. Add it back with an explicit
   // namespace id once one exists. See docs/setup.md.
