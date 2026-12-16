@@ -43,6 +43,10 @@ const CONCURRENCY = 8;
 const TIME_BUDGET_MS = Number(process.env.WORLD_MINUTES ?? 320) * 60_000;
 /** D1's free plan allows 100,000 rows written a day; leave plenty of room for the site's own archive. */
 const WRITE_BUDGET = Number(process.env.WORLD_WRITES ?? 60_000);
+/** Stop if Cloudflare's own count for the whole database (site archive included) reaches this. */
+const DAILY_CEILING = Number(process.env.WORLD_CEILING ?? 92_000);
+/** D1 refuses a statement over 100 KB, so long values are written in pieces of this many characters. */
+const CHUNK = Number(process.env.WORLD_CHUNK ?? 40_000);
 /** Rows per write to D1. */
 const FLUSH_ROWS = 4000;
 /** Consecutive missing league ids before we assume we've passed the newest league. */
@@ -176,7 +180,62 @@ CREATE TABLE IF NOT EXISTS world_trades (season TEXT NOT NULL, id INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS world_moves (season TEXT NOT NULL, id INTEGER NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (season, id)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS world_stats (season TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (season, key)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS world_state (season TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS world_writes (day TEXT PRIMARY KEY, n INTEGER NOT NULL);
 `;
+
+/**
+ * Rows this collector has written on a UTC day, kept in D1 itself so the
+ * count survives a crashed run or a lost cache (15-16 Dec 2026 it didn't,
+ * and two runs wrote 60,000 rows each on one day).
+ */
+function writtenToday(day: string): number {
+  try {
+    return query<{ n: number }>(`SELECT n FROM world_writes WHERE day = ${q(day)}`)[0]?.n ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Rows written to the database today by everything (Cloudflare's own count,
+ * a few minutes behind). null if the token can't read analytics.
+ */
+let cloudflareToday: number | null = null;
+let analyticsWarned = false;
+async function refreshCloudflareCount() {
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const db = /"database_id":\s*"([^"]+)"/.exec(readFileSync("wrangler.jsonc", "utf8"))?.[1];
+  if (D1_MODE !== "remote" || !token || !account || !db) return;
+  const day = new Date().toISOString().slice(0, 10);
+  const gql = `{ viewer { accounts(filter: {accountTag: "${account}"}) { d1AnalyticsAdaptiveGroups(limit: 5, filter: {date: "${day}", databaseId: "${db}"}) { sum { rowsWritten } } } } }`;
+  try {
+    const res = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: gql }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = (await res.json()) as { data?: { viewer: { accounts: { d1AnalyticsAdaptiveGroups: { sum: { rowsWritten: number } }[] }[] } } };
+    const groups = body.data?.viewer.accounts[0]?.d1AnalyticsAdaptiveGroups;
+    if (!groups) throw new Error(JSON.stringify(body).slice(0, 200));
+    cloudflareToday = groups.reduce((n, g) => n + g.sum.rowsWritten, 0);
+  } catch (e) {
+    if (!analyticsWarned) log(`couldn't read Cloudflare's write count, using our own (${String(e).slice(0, 200)})`);
+    analyticsWarned = true;
+  }
+}
+
+/** INSERT OR REPLACE one row, in pieces if the value is too long for one statement. */
+function upsert(table: string, key: [string, string], data: string): string[] {
+  const now = q(new Date().toISOString());
+  const where = `season = ${q(SEASON)}${key[0] === "season" ? "" : ` AND ${key[0]} = ${key[1]}`}`;
+  const cols = key[0] === "season" ? "season, data, updated_at" : `season, ${key[0]}, data, updated_at`;
+  const vals = key[0] === "season" ? `${q(SEASON)}` : `${q(SEASON)}, ${key[1]}`;
+  const out = [`INSERT OR REPLACE INTO ${table} (${cols}) VALUES (${vals}, ${q(data.slice(0, CHUNK))}, ${now});`];
+  for (let i = CHUNK; i < data.length; i += CHUNK) out.push(`UPDATE ${table} SET data = data || ${q(data.slice(i, i + CHUNK))} WHERE ${where};`);
+  return out;
+}
 
 const TABLES = ["leagues", "picks", "trades", "moves"] as const;
 type Table = (typeof TABLES)[number];
@@ -197,8 +256,19 @@ class Writer {
   }
 
   budget() {
-    if (this.state.writes[0] !== this.today()) this.state.writes = [this.today(), 0];
-    return WRITE_BUDGET - this.state.writes[1] - this.rows.length;
+    const today = this.today();
+    if (this.state.writes[0] !== today) this.state.writes = [today, writtenToday(today)];
+    const ours = WRITE_BUDGET - this.state.writes[1];
+    const everyone = cloudflareToday === null ? Infinity : DAILY_CEILING - cloudflareToday - (this.state.writes[1] - this.atCount);
+    return Math.min(ours, everyone) - this.rows.length;
+  }
+
+  /** Our own count when Cloudflare's was last read, so rows written since aren't missed. */
+  private atCount = 0;
+  async refresh() {
+    await refreshCloudflareCount();
+    this.budget();
+    this.atCount = this.state.writes[1];
   }
 
   /** Queues a row if it changed since it was last written. False when today's budget is spent. */
@@ -207,7 +277,7 @@ class Writer {
     const h = hash(data);
     if (this.hashes[table][id] === h) return true;
     if (this.budget() <= 0) return false;
-    this.rows.push(`INSERT OR REPLACE INTO world_${table} (season, id, data, updated_at) VALUES (${q(SEASON)}, ${id}, ${q(data)}, ${q(new Date().toISOString())});`);
+    this.rows.push(...upsert(`world_${table}`, ["id", String(id)], data));
     this.hashes[table][id] = h;
     if (this.rows.length >= FLUSH_ROWS) this.flush();
     return true;
@@ -220,13 +290,18 @@ class Writer {
 
   flush() {
     if (!this.rows.length) return;
+    this.budget(); // rolls the count over at midnight
+    const n = this.rows.length;
     mkdirSync(DIR, { recursive: true });
     const file = join(DIR, `write-${process.pid}-${this.part++}.sql`);
-    writeFileSync(file, this.rows.join("\n"));
+    // The day's count goes in the same file, so it's written exactly when the rows are.
+    const count = `INSERT INTO world_writes (day, n) VALUES (${q(this.state.writes[0])}, ${n}) ON CONFLICT(day) DO UPDATE SET n = n + ${n};`;
+    writeFileSync(file, [...this.rows, count].join("\n"));
     sql(file);
-    this.state.writes[1] += this.rows.length;
-    log(`wrote ${this.rows.length} rows to D1 (${this.state.writes[1]} today)`);
+    this.state.writes[1] += n;
+    log(`wrote ${n} rows to D1 (${this.state.writes[1]} today by us${cloudflareToday === null ? "" : `, about ${cloudflareToday + this.state.writes[1] - this.atCount} in all`})`);
     this.rows = [];
+    void this.refresh();
   }
 }
 
@@ -266,6 +341,10 @@ async function main() {
   const hashes = Object.fromEntries(TABLES.map((t) => [t, load<Record<string, string>>(`hash-${t}`, {})])) as Record<Table, Record<string, string>>;
   const inactive = new Set(state.inactive);
   const w = new Writer(state, hashes);
+  // Trust D1's count over the working copy's (the copy is lost if a run crashes).
+  const day = new Date().toISOString().slice(0, 10);
+  state.writes = [day, Math.max(state.writes[0] === day ? state.writes[1] : 0, writtenToday(day))];
+  await w.refresh();
 
   const game = (await get<{ current_event: number; current_event_finished: boolean }>("game"))!;
   const current = { event: game.current_event, finished: game.current_event_finished };
@@ -392,22 +471,27 @@ async function main() {
   for (const [t, m] of sync) for (const [id, v] of m) if ((t !== "trades" && t !== "moves") || (v as unknown[]).length) w.put(t, id, v);
   w.flush();
 
-  // 8. The stats the site reads, from everything collected so far.
+  // Keep the working copy now, so a failure below can't lose a run's work.
   state.inactive = [...inactive];
-  const stats = worldStats({ leagues: [...leagues.values()], picks, trades, moves, lastFinished, checkedIds: state.maxId, inactive: inactive.size });
-  const now = q(new Date().toISOString());
-  for (const [key, value] of Object.entries(stats)) {
-    w.raw(`INSERT OR REPLACE INTO world_stats (season, key, data, updated_at) VALUES (${q(SEASON)}, ${q(key)}, ${q(JSON.stringify(value))}, ${now});`);
-  }
-  w.raw(`INSERT OR REPLACE INTO world_state (season, data, updated_at) VALUES (${q(SEASON)}, ${q(JSON.stringify(state))}, ${now});`);
-  w.flush();
-
   save("state", state);
   save("leagues", toObj(leagues));
   save("picks", toObj(picks));
   save("trades", toObj(trades));
   save("moves", toObj(moves));
   for (const t of TABLES) save(`hash-${t}`, hashes[t]);
+
+  // 8. The stats the site reads, from everything collected so far.
+  const stats = worldStats({ leagues: [...leagues.values()], picks, trades, moves, lastFinished, checkedIds: state.maxId, inactive: inactive.size });
+  for (const [key, value] of Object.entries(stats)) {
+    const data = JSON.stringify(value);
+    // D1 rows top out at 2 MB: skip one that big (with a note) rather than fail the run.
+    if (data.length > 1_900_000) log(`stat ${key} is ${data.length} characters, too big for D1; not saved`);
+    else for (const s of upsert("world_stats", ["key", q(key)], data)) w.raw(s);
+  }
+  for (const s of upsert("world_state", ["season", ""], JSON.stringify(state))) w.raw(s);
+  w.flush();
+
+  save("state", state);
   log(`done: ${leagues.size} active leagues, ${stats.counts.managers} managers, ${inactive.size} not drafted, ${requests} requests, ${Math.round((Date.now() - started) / 60000)} min`);
 }
 
