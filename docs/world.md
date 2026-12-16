@@ -20,6 +20,9 @@ League ids run to about 175,000. In a random 400: 44% don't exist, 8% never draf
   6. Classic leagues only show the current week's points, so earlier weeks come from each manager's `entry/{id}/history`.
   7. Anything changed but not yet written (when a day's budget ran out).
   8. The stats (`worldStats` in `shared/world.ts`) into `world_stats`.
+- The day's write count is kept in D1 (`world_writes`), written in the same batch as the rows, and the collector also reads Cloudflare's own count for the whole database when its token allows. It stops at 60,000 of its own rows or 92,000 in all, whichever comes first. (16 Dec 2026 the count lived only in the working copy: a run that crossed midnight and then crashed lost it, and the next run wrote another 60,000, taking the day to 122,000.)
+- Values over D1's 100 KB statement limit are written in 40,000-character pieces (`upsert`). A stat over 2 MB is skipped with a note in the log.
+- The working copy is saved before the stats are worked out, so a failure there can't lose a run's work.
 - Rows are only written when they change (hashes kept in `.world/`). Expect the first complete picture after about a week of nightly runs, limited by D1's daily writes rather than FPL.
 - Only ids and numbers are kept, never team or manager names, and the site must never show another league's names.
 
