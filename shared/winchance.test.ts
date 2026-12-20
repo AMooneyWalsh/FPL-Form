@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { LiveFixture, LiveGameweek, LivePlayer, LiveSquad } from "./live";
-import { asPercents, outlook, winChance } from "./winchance";
+import { asPercents, outlook, usualPoints, winChance } from "./winchance";
 
 const fixture = (id: number, teamH: number, teamA: number, o: Partial<LiveFixture> = {}): LiveFixture =>
   ({ id, kickoff: null, started: false, finished: false, finishedProvisional: false, minutes: 0, teamH, teamA, scoreH: null, scoreA: null, bonusInPoints: false, bonusConfirmed: false, bps: [], events: {}, ...o }) as LiveFixture;
 
-const player = (element: number, teamId: number, status: LivePlayer["status"], counts = true): LivePlayer =>
-  ({ element, teamId, status, counts, points: 0 }) as LivePlayer;
+const player = (element: number, teamId: number, status: LivePlayer["status"], counts = true, position: LivePlayer["position"] = "MID"): LivePlayer =>
+  ({ element, teamId, status, counts, points: 0, position }) as LivePlayer;
 
 const squad = (score: number, players: LivePlayer[]): LiveSquad => ({ entryId: 1, players, score, started: 0, toPlay: 0, benchPoints: 0, officialSubs: false, settled: false });
 
@@ -40,6 +40,46 @@ describe("winChance", () => {
     expect(o.left).toBe(1);
     // Half the game left, appearance points already in: (6 - 2) / 2.
     expect(o.mean).toBeCloseTo(2, 6);
+  });
+});
+
+describe("teammates", () => {
+  const g = gw([fixture(1, 1, 2), fixture(2, 3, 4), fixture(3, 5, 6)]);
+  const def = (el: number, team: number) => player(el, team, "to-play", true, "DEF");
+
+  it("widens the spread when one side's defenders share a club", () => {
+    const stacked = outlook(squad(0, [def(1, 1), def(2, 1), def(3, 1)]), g, () => 4);
+    const spreadOut = outlook(squad(0, [def(1, 1), def(2, 3), def(3, 5)]), g, () => 4);
+    expect(stacked.mean).toBeCloseTo(spreadOut.mean, 6);
+    expect(stacked.variance).toBeGreaterThan(spreadOut.variance * 1.8);
+  });
+
+  it("is less sure when the leader has a back line that could all blank together", () => {
+    const behind = squad(20, [player(9, 4, "played")]);
+    const stacked = winChance(squad(20, [def(1, 1), def(2, 1), def(3, 1)]), behind, g, () => 4);
+    const spreadOut = winChance(squad(20, [def(1, 1), def(2, 3), def(3, 5)]), behind, g, () => 4);
+    expect(stacked.home).toBeLessThan(spreadOut.home);
+  });
+
+  it("cancels out when both sides own defenders from the same club", () => {
+    const home = squad(20, [def(1, 1)]);
+    const shared = winChance(home, squad(20, [def(2, 1)]), g, () => 4);
+    const apart = winChance(home, squad(20, [def(2, 3)]), g, () => 4);
+    // Same mean, so both even; a shared club makes the draw likelier.
+    expect(shared.draw).toBeGreaterThan(apart.draw);
+  });
+});
+
+describe("usualPoints", () => {
+  it("blends half and half with FPL's forecast and splits it over a double", () => {
+    const f = usualPoints(() => 4, () => 8, () => 1);
+    expect(f(1)).toBeCloseTo(6, 6);
+    const dgw = usualPoints(() => 4, () => 8, () => 2);
+    expect(dgw(1)).toBeCloseTo(4, 6);
+  });
+
+  it("falls back to our own number without one", () => {
+    expect(usualPoints(() => 4, () => null, () => 1)(1)).toBe(4);
   });
 });
 

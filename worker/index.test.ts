@@ -3,7 +3,7 @@ import bootstrap from "../fixtures/bootstrap-static.json";
 import classic from "../fixtures/classic-2757.json";
 import elementSummary from "../fixtures/element-summary-1.json";
 import type { PlayerSummary } from "../shared/types";
-import worker, { resetCachesForTests, toTeamSheets, trimClassic, trimPlayerSummary, trimPlayers, type Env } from "./index";
+import worker, { resetCachesForTests, toTeamSheets, trimClassic, trimForecast, trimPlayerSummary, trimPlayers, type Env } from "./index";
 
 class FakeKv {
   store = new Map<string, string>();
@@ -347,6 +347,20 @@ describe("trimClassic", () => {
     expect(out.standings).toHaveLength(14);
     expect(Object.keys(out.standings[0]).sort()).toEqual(["name", "rank", "total"]);
     expect(out.standings[0].rank).toBe(1);
+  });
+});
+
+describe("trimForecast", () => {
+  it("keeps FPL's expected points for the current gameweek by player code", () => {
+    const raw = {
+      events: [{ id: 15, is_current: false }, { id: 16, is_current: true }],
+      elements: [
+        { code: 111, ep_this: "5.5" },
+        { code: 222, ep_this: null },
+        { code: 333, ep_this: "0.0" },
+      ],
+    };
+    expect(JSON.parse(trimForecast(JSON.stringify(raw)))).toEqual({ event: 16, points: { "111": 5.5, "333": 0 } });
   });
 });
 

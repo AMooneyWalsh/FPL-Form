@@ -6,7 +6,7 @@ import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
 import { archiveStatus, runArchive } from "./archive";
-import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, SquadRules, UpcomingFixture } from "../shared/types";
+import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, Forecast, SquadRules, UpcomingFixture } from "../shared/types";
 
 export interface Env {
   LEAGUE_ID: string;
@@ -57,6 +57,8 @@ export const ROUTES: Record<string, Route> = {
   players: { upstream: () => "bootstrap-static", ttl: HOUR, transform: trimPlayers },
   // Fixture difficulty ratings only exist on the main FPL game's API (same club ids as Draft).
   fdr: { upstream: () => FPL_FIXTURES, ttl: 6 * HOUR, transform: trimFixtures },
+  // FPL's own expected points for this gameweek. Draft's ep_this is always null.
+  forecast: { upstream: () => `${FPL_MAIN}bootstrap-static/`, ttl: HOUR, transform: trimForecast },
   classic: {
     upstream: (env) => `https://fantasy.premierleague.com/api/leagues-classic/${env.CLASSIC_LEAGUE_ID ?? "2757"}/standings/`,
     ttl: 30 * MINUTE,
@@ -661,6 +663,26 @@ export function trimFixtures(raw: string): string {
       awayDifficulty: f.team_a_difficulty,
     }));
   return JSON.stringify({ fixtures });
+}
+
+/**
+ * FPL's forecast points for the current gameweek, keyed by player code (the
+ * main game's player ids don't always match Draft's; codes do).
+ */
+export function trimForecast(raw: string): string {
+  const b = JSON.parse(raw) as {
+    events?: { id: number; is_current: boolean }[];
+    elements?: { code: number; ep_this: string | null }[];
+  };
+  if (!Array.isArray(b.elements) || !Array.isArray(b.events)) throw new Error("Unexpected bootstrap shape");
+  const event = b.events.find((e) => e.is_current)?.id ?? null;
+  const points: Record<string, number> = {};
+  for (const e of b.elements) {
+    if (e.ep_this === null || e.ep_this === undefined) continue;
+    const n = Number(e.ep_this);
+    if (Number.isFinite(n)) points[e.code] = n;
+  }
+  return JSON.stringify({ event, points } satisfies Forecast);
 }
 
 /** The main-game league table, cut down to name, rank and total. */
