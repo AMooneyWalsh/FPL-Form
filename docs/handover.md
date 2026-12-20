@@ -94,6 +94,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 
 - Stats > Lineups (`shared/lineups.ts`, `LineupsView.tsx`): each week's score against the best legal XI from the same 15, season table, last week, and the season's bench blunders. The manager page's "Bench pts" tile is now "Left on bench".
 - Live > Matches: a win chance bar on each match not yet decided (`shared/winchance.ts`): points so far plus what players still to play usually score (0.6 x points per game + 0.4 x form), normal approximation.
+  - 20 Dec: each player's usual score is now blended half and half with FPL's own `ep_this` from the main game (`/api/forecast`, matched by player `code` because main-game and Draft ids differ for ~70 players). Players in the same real match are correlated (same-club defenders 0.6, other teammates 0.2, defender v opposing attacker -0.22, other opponents -0.07), and the per-player spread is 1 + 0.55 x mean. All measured on GW1-15; the numbers are in `LINK` with a comment.
 - Season archive: `worker/archive.ts` saves everything from FPL into D1 every 10 minutes. Database `drafty-archive` connected 15 Dec. Claude can now use the Cloudflare API directly (see `docs/setup.md`), so don't ask the owner to click through the dashboard for D1, Workers or logs. See `docs/archive.md`.
 
 ### Bugs and UX fixes from the December review (15 Dec, `docs/review-2026-12.md`)

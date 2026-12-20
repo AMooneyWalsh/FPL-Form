@@ -180,6 +180,12 @@ export interface PlayerSummary {
 }
 
 /** An upcoming Premier League match, from bootstrap-static. */
+/** FPL's own expected points for the current gameweek, by player code. */
+export interface Forecast {
+  event: number | null;
+  points: Record<string, number>;
+}
+
 export interface UpcomingFixture {
   event: number;
   home: number;

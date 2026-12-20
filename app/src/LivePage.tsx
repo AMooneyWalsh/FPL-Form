@@ -25,7 +25,7 @@ import {
 } from "../../shared/live";
 import { matchCard, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
-import type { Envelope, Player, TeamSheets } from "../../shared/types";
+import type { Envelope, Forecast, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
 import { ordinal } from "../../shared/recap";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
@@ -34,7 +34,7 @@ import { ShareButton, shareNames } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
-import { asPercents, winChance } from "../../shared/winchance";
+import { asPercents, usualPoints, winChance, type ExpectedPerGame } from "../../shared/winchance";
 
 export const LIVE_VIEWS = [
   { id: "matches", label: "Matches", hint: "This week's head to heads, as they happen" },
@@ -63,6 +63,8 @@ interface Ctx {
   table: StandingRow[];
   /** Official team sheets, once out (about an hour before each kick-off). */
   sheets: TeamSheets | null;
+  /** FPL's own expected points for this gameweek, if its main site answered. */
+  forecast: Forecast | null;
 }
 
 export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: number | null; view: LiveView }) {
@@ -79,6 +81,7 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   const wantSheets = event > current || (isCurrent && !data.game.current_event_finished);
   const sheets = useApi<Envelope<TeamSheets>>(wantSheets ? `/api/teamsheets/${event}` : null, 60);
   const next = useApi<Envelope<LiveGameweek>>(showNext ? `/api/live/${event + 1}` : null, 3600);
+  const forecast = useApi<Envelope<Forecast>>(isCurrent && !data.game.current_event_finished ? "/api/forecast" : null, 3600);
 
   if (current < 1) return <p className="notice">The season hasn't started yet. Live scores appear here from gameweek 1.</p>;
   return (
@@ -92,6 +95,7 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
           gw={live.value.data}
           next={showNext && next.status === "ready" ? next.value.data : null}
           sheets={wantSheets && sheets.status === "ready" ? sheets.value.data : null}
+          forecast={forecast.status === "ready" ? forecast.value.data : null}
           data={data}
           myTeam={myTeam}
           view={view}
@@ -155,6 +159,7 @@ function LiveView({
   gw,
   next,
   sheets,
+  forecast,
   data,
   myTeam,
   view,
@@ -162,6 +167,7 @@ function LiveView({
   gw: LiveGameweek;
   next: LiveGameweek | null;
   sheets: TeamSheets | null;
+  forecast: Forecast | null;
   data: LeagueData;
   myTeam: number | null;
   view: LiveView;
@@ -182,8 +188,9 @@ function LiveView({
       owners: leagueOwners(matches),
       table: phase === "upcoming" ? computeStandings(data.league) : liveTable(data.league, gw.event, matches),
       sheets,
+      forecast,
     };
-  }, [data, gw, myTeam, sheets]);
+  }, [data, gw, myTeam, sheets, forecast]);
 
   return (
     <>
@@ -408,20 +415,28 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
 }
 
 /** Points a player usually scores in a game: mostly his season average, nudged by recent form. */
-function usualPoints(data: Ctx["data"]) {
-  return (el: number) => {
+/** What each player usually scores in a game, with FPL's own forecast mixed in when it's for this gameweek. */
+function expectedFor({ data, gw, forecast }: Ctx): ExpectedPerGame {
+  const own = (el: number) => {
     const p = data.players.get(el);
     if (!p) return 2;
     return 0.6 * p.pointsPerGame + 0.4 * p.form;
   };
+  const fpl = (el: number) => {
+    if (!forecast || forecast.event !== gw.event) return null;
+    const code = data.players.get(el)?.code;
+    return code === undefined ? null : (forecast.points[code] ?? null);
+  };
+  const games = (el: number) => gamesOf(data.players.get(el)?.teamId, gw).length;
+  return usualPoints(own, fpl, games);
 }
 
 /** Each side's chance of winning, from the live scores and who's still to play. */
 function WinChanceBar({ home, away, homeEntry, awayEntry, ctx }: { home: LiveSquad; away: LiveSquad; homeEntry: number; awayEntry: number; ctx: Ctx }) {
-  const c = asPercents(winChance(home, away, ctx.gw, usualPoints(ctx.data)));
+  const c = asPercents(winChance(home, away, ctx.gw, expectedFor(ctx)));
   const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
   return (
-    <div className="lv-chance" title="Each side's chance of winning, from the score now and what their players still to play usually score">
+    <div className="lv-chance" title="Each side's chance of winning, from the score now, what their players still to play usually score and FPL's own forecast, allowing for teammates in the same match scoring together">
       <div className="lv-chance-bar" aria-hidden="true">
         <span className="home" style={{ flexGrow: c.home }} />
         {c.draw > 0 && <span className="draw" style={{ flexGrow: c.draw }} />}
