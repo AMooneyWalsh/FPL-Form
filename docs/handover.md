@@ -86,6 +86,11 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Bonus lists defensive contributions per match: who has earned the 2 points and who is within 3 (`defconTable` in `shared/live.ts`). Thresholds come from FPL's `settings.scoring` (DEF 10, MID/FWD 12, GK none). Checked against FPL's own breakdown on GW6.
 - Header search (`app/src/Search.tsx`): a magnifier opens a full-screen sheet (rendered into `document.body` so it covers the sticky tabs) that finds managers and any player and links to their pages. `foldText` in `bits.tsx` handles Ø/æ/ß/ł as well as accents, so "odegaard" finds Ødegaard (the Moves > Players search had the same gap).
 
+### Position chart and form range (21 Dec)
+
+- League > Table > "Position each week" (`PositionHistory.tsx`): follow any one manager from the dropdown or by tapping a name on the chart, with their highest, lowest, biggest climb and drop (`positionSummary` in `shared/results.ts`). Tap or step to a gameweek for that week's place and result. The viewer stays on as a thin blue line.
+- League > Form: From and To gameweek dropdowns under the "Last 5" shortcuts. A picked run goes in the link (`#/league/form?from=4&to=8`).
+
 ### Every league (15 Dec, `docs/world.md`)
 
 - A nightly GitHub Action collects every public Draft league (about 84,000 active) into D1 `world_*` tables, and works out stats the site reads at `/api/world/{key}`. Pages to use it are still to build.

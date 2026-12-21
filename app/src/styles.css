@@ -1109,7 +1109,25 @@ button.more {
 
 .position-chart .line-hl {
   fill: none;
-  stroke-width: 2;
+  stroke-width: 2.5;
+}
+
+/* Your own line while you're following someone else. */
+.position-chart .line-me {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+}
+
+.position-chart .gw-marker {
+  stroke: var(--muted);
+  stroke-dasharray: 2 3;
+}
+
+.position-chart .hit {
+  fill: transparent;
+  cursor: pointer;
 }
 
 .position-chart .s-line1 {
@@ -1134,9 +1152,42 @@ button.more {
 }
 
 .position-chart .end-label {
-  fill: var(--text);
+  fill: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+}
+
+.position-chart .end-label.me,
+.position-chart .end-label.sel {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.position-week {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.position-week .gw-picker {
+  margin-bottom: var(--sp-2);
+}
+
+.position-week p {
+  margin: 0;
+  text-align: center;
+}
+
+/* From and To on the form page, under the "Last 5" shortcuts. */
+.range-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+
+.range-select {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
 }
 
 .chart-note {

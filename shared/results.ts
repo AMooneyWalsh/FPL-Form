@@ -36,6 +36,13 @@ export function lastFinishedEvent(details: LeagueDetails): number {
   return Math.max(0, ...details.matches.filter((m) => m.finished).map((m) => m.event));
 }
 
+/** A picked run of gameweeks if it makes sense (whole, in order, already played), else null. */
+export function clampRange(from: number, to: number, last: number): { from: number; to: number } | null {
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return null;
+  if (from < 1 || from > to || from > last) return null;
+  return { from, to: Math.min(to, last) };
+}
+
 // ---------------------------------------------------------------- positions
 
 /** League position after each gameweek, keyed by entry_id. */
@@ -45,6 +52,35 @@ export function positionsByGameweek(details: LeagueDetails): { event: number; po
   for (let gw = 1; gw <= last; gw++) {
     out.push({ event: gw, positions: new Map(computeStandings(details, gw).map((r) => [r.entryId, r.rank])) });
   }
+  return out;
+}
+
+export interface PositionSummary {
+  now: number;
+  /** Best and worst place, and the first gameweek they were there. */
+  highest: { place: number; event: number };
+  lowest: { place: number; event: number };
+  /** Most places gained and lost in a single gameweek. Null if it never happened. */
+  climb: { places: number; event: number } | null;
+  drop: { places: number; event: number } | null;
+}
+
+/** One manager's season in the table, from positionsByGameweek. Null before gameweek 1. */
+export function positionSummary(weeks: ReturnType<typeof positionsByGameweek>, entryId: number): PositionSummary | null {
+  const run = weeks.flatMap((w) => {
+    const place = w.positions.get(entryId);
+    return place === undefined ? [] : [{ event: w.event, place }];
+  });
+  if (run.length === 0) return null;
+  const out: PositionSummary = { now: run[run.length - 1].place, highest: run[0], lowest: run[0], climb: null, drop: null };
+  run.forEach((w, i) => {
+    if (w.place < out.highest.place) out.highest = w;
+    if (w.place > out.lowest.place) out.lowest = w;
+    if (i === 0) return;
+    const gained = run[i - 1].place - w.place;
+    if (gained > (out.climb?.places ?? 0)) out.climb = { places: gained, event: w.event };
+    if (-gained > (out.drop?.places ?? 0)) out.drop = { places: -gained, event: w.event };
+  });
   return out;
 }
 

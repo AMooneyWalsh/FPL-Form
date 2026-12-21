@@ -22,6 +22,8 @@ export type PageId = (typeof SITE)[number]["id"];
  * only the first few are shown.
  */
 export const WHATS_NEW: { date: string; text: string; href?: string }[] = [
+  { date: "21 Dec", text: "Follow any team up and down the table, week by week", href: "#/league/table" },
+  { date: "21 Dec", text: "Form table for any run of gameweeks", href: "#/league/form" },
   { date: "15 Dec", text: "Live win chance on every match", href: "#/live/matches" },
   { date: "15 Dec", text: "Lineups: points left on the bench, and the bench blunders", href: "#/stats/lineups" },
   { date: "15 Dec", text: "Add the site to your home screen for an app icon. Plus jump links on long pages and tidier tables and charts." },
