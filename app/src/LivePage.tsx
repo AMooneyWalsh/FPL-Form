@@ -899,7 +899,7 @@ function TableView({ ctx }: { ctx: Ctx }) {
       week.set(m.awayEntry, { score: m.away.score, against: m.home.score });
     }
   }
-  /** Full adds each record, difference and points scored. */
+  /** Full adds the last five (this week included; no room for it at phone size), each record, difference and points scored. */
   const liveTableCard = (full: boolean) =>
     sectionCard(data, {
       title: phase === "live" ? "Live table" : `Table after GW${gw.event}`,
@@ -909,7 +909,7 @@ function TableView({ ctx }: { ctx: Ctx }) {
       blocks: [
         {
           kind: "table",
-          columns: full ? ["Manager", "GW", "W-D-L", "+/-", "Scored", "Pts"] : ["Manager", "GW", "Pts"],
+          columns: full ? ["Manager", "Form", "GW", "W-D-L", "+/-", "Scored", "Pts"] : ["Manager", "GW", "Pts"],
           rows: ctx.table.map((r) => {
             const moved = moves.get(r.entryId) ?? 0;
             const wk = week.get(r.entryId);
@@ -918,6 +918,7 @@ function TableView({ ctx }: { ctx: Ctx }) {
               mine: r.entryId === myTeam,
               cells: [
                 `${r.rank}  ${data.labels.get(r.entryId) ?? "Someone"}${moved > 0 ? `  ▲${moved}` : moved < 0 ? `  ▼${-moved}` : ""}`,
+                ...(full ? [{ text: "", form: r.results.slice(-5) }] : []),
                 { text: wk ? `${wk.score}-${wk.against}` : "–", tone: res },
                 ...(full ? [`${r.won}-${r.drawn}-${r.lost}`, signed(r.pointsFor - r.pointsAgainst), String(r.pointsFor)] : []),
                 String(r.total),
