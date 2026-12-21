@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import leagueJson from "../fixtures/league-634-details.json";
-import { fixtureLuck, headToHead, lastFinishedEvent, nextMeeting, positionsByGameweek, records, scores, streaks } from "./results";
+import { clampRange, fixtureLuck, headToHead, lastFinishedEvent, nextMeeting, positionsByGameweek, positionSummary, records, scores, streaks } from "./results";
 import { computeStandings } from "./standings";
 import type { LeagueDetails, Match } from "./types";
 
@@ -24,6 +24,40 @@ describe("form table", () => {
   it("counts only the chosen gameweeks", () => {
     const lastTwo = computeStandings(league, 5, 4);
     expect(lastTwo.every((r) => r.played === 2)).toBe(true);
+  });
+});
+
+describe("picked gameweek range", () => {
+  it("keeps a sensible range and trims it to what's been played", () => {
+    expect(clampRange(2, 4, 5)).toEqual({ from: 2, to: 4 });
+    expect(clampRange(3, 3, 5)).toEqual({ from: 3, to: 3 });
+    expect(clampRange(2, 38, 5)).toEqual({ from: 2, to: 5 });
+  });
+  it("ignores nonsense from a link", () => {
+    for (const [a, b] of [[0, 0], [4, 2], [6, 8], [NaN, 3], [1.5, 3]]) expect(clampRange(a, b, 5)).toBeNull();
+  });
+  it("leaves out weeks after the range as well as before it", () => {
+    const rows = computeStandings(league, 3, 2);
+    const points = scores(league, 2, 3).reduce((t, s) => t + s.score, 0);
+    expect(rows.every((r) => r.played === 2)).toBe(true);
+    expect(rows.reduce((t, r) => t + r.pointsFor, 0)).toBe(points);
+  });
+});
+
+describe("position summary", () => {
+  const weeks = [5, 2, 2, 9, 7].map((place, i) => ({ event: i + 1, positions: new Map([[ADAM, place]]) }));
+  it("finds the high, the low and the biggest moves", () => {
+    expect(positionSummary(weeks, ADAM)).toEqual({
+      now: 7,
+      highest: { place: 2, event: 2 },
+      lowest: { place: 9, event: 4 },
+      climb: { places: 3, event: 2 },
+      drop: { places: 7, event: 4 },
+    });
+  });
+  it("has no moves after one gameweek, and nothing for a stranger", () => {
+    expect(positionSummary(weeks.slice(0, 1), ADAM)).toMatchObject({ now: 5, climb: null, drop: null });
+    expect(positionSummary(weeks, 1)).toBeNull();
   });
 });
 

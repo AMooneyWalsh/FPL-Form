@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react";
 import {
+  clampRange,
   fixtureLuck,
   lastFinishedEvent,
-  positionsByGameweek,
   records,
   streaks,
   type LuckRow,
   type Score,
 } from "../../shared/results";
 import { computeStandings } from "../../shared/standings";
-import { Explainer, Manager, ManagerSelect, Pts, ScrollTable, SectionHead, SubNav } from "./bits";
+import { Explainer, hashParams, Manager, ManagerSelect, Pts, replaceHashParams, ScrollTable, SectionHead, SubNav } from "./bits";
 import type { LeagueData } from "./data";
 import { OddsView } from "./OddsPage";
+import { PositionHistory } from "./PositionHistory";
 import { PowerView } from "./PowerView";
 import { RivalryView } from "./RivalryView";
 import { RecapView } from "./RecapPage";
@@ -25,7 +26,7 @@ export const LEAGUE_VIEWS = [
   { id: "table", label: "Table", hint: "Standings, and everyone's position week by week" },
   { id: "power", label: "Power", hint: "Who's actually strongest right now" },
   { id: "recap", label: "Recap", hint: "What happened in any gameweek" },
-  { id: "form", label: "Form", hint: "The table over the last few weeks" },
+  { id: "form", label: "Form", hint: "The table over any run of gameweeks" },
   { id: "h2h", label: "H2H", hint: "Any two managers, every meeting and trade" },
   { id: "odds", label: "Odds", hint: "Everyone's chances of each prize and forfeit" },
 ] as const;
@@ -49,7 +50,6 @@ export function LeaguePage({ data, myTeam, view }: { data: LeagueData; myTeam: n
 
 function TableView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const standings = useMemo(() => computeStandings(data.league), [data]);
-  const [compare, setCompare] = useState<number | null>(null);
   const last = lastFinishedEvent(data.league);
   return (
     <>
@@ -65,82 +65,8 @@ function TableView({ data, myTeam }: { data: LeagueData; myTeam: number | null }
         </SectionHead>
         <StandingsTable rows={standings} myTeam={myTeam} />
       </section>
-      <section>
-        <SectionHead title="Position each week">
-          <ManagerSelect data={data} value={compare} onChange={setCompare} placeholder="Compare with…" exclude={myTeam} label="Compare with" />
-        </SectionHead>
-        <PositionChart data={data} myTeam={myTeam} compare={compare} />
-      </section>
+      <PositionHistory data={data} myTeam={myTeam} />
     </>
-  );
-}
-
-function PositionChart({ data, myTeam, compare }: { data: LeagueData; myTeam: number | null; compare: number | null }) {
-  const weeks = useMemo(() => positionsByGameweek(data.league), [data]);
-  const count = data.entries.size;
-  if (weeks.length < 2) return <p className="notice">The chart appears after gameweek 2.</p>;
-
-  const W = 360;
-  const H = 260;
-  const pad = { l: 26, r: 84, t: 10, b: 24 };
-  const x = (i: number) => pad.l + (i / (weeks.length - 1)) * (W - pad.l - pad.r);
-  const y = (pos: number) => pad.t + ((pos - 1) / (count - 1)) * (H - pad.t - pad.b);
-  const path = (id: number) =>
-    weeks.map((w, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(w.positions.get(id) ?? count).toFixed(1)}`).join(" ");
-  const highlighted = [myTeam, compare].filter((id): id is number => id !== null);
-  const others = [...data.entries.keys()].filter((id) => !highlighted.includes(id));
-  // "GW12" needs about 30 units; label every nth week so they never touch.
-  const labelEvery = Math.max(1, Math.ceil(30 / ((W - pad.l - pad.r) / Math.max(1, weeks.length - 1))));
-
-  return (
-    <div className="card chart-card">
-      <svg viewBox={`0 0 ${W} ${H}`} className="position-chart" role="img" aria-label="League position after each gameweek">
-        {[1, Math.ceil(count / 2), count].map((p) => (
-          <g key={p}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(p)} y2={y(p)} className="grid" />
-            <text x={pad.l - 6} y={y(p) + 4} className="axis" textAnchor="end">
-              {p}
-            </text>
-          </g>
-        ))}
-        {weeks.map(
-          (w, i) =>
-            // Every week once there are more than fit: the first, the last, and every nth between.
-            (i === 0 || i === weeks.length - 1 || (i % labelEvery === 0 && weeks.length - 1 - i >= labelEvery / 2)) && (
-              <text key={w.event} x={x(i)} y={H - 6} className="axis" textAnchor="middle">
-                GW{w.event}
-              </text>
-            ),
-        )}
-        {others.map((id) => (
-          <path key={id} d={path(id)} className="line-other" />
-        ))}
-        {highlighted.map((id) => {
-          const k = id === myTeam ? 0 : 1;
-          const last = weeks.at(-1)!.positions.get(id) ?? count;
-          return (
-            <g key={id}>
-              <path d={path(id)} className={`line-hl s-line${k + 1}`} />
-              {weeks.map((w, i) => (
-                <circle key={w.event} cx={x(i)} cy={y(w.positions.get(id) ?? count)} r={4} className={`dot s-dot${k + 1}`}>
-                  <title>
-                    {data.labels.get(id)}: {ordinal(w.positions.get(id) ?? count)} after GW{w.event}
-                  </title>
-                </circle>
-              ))}
-              <text x={x(weeks.length - 1) + 8} y={y(last) + 4} className="end-label">
-                {data.labels.get(id)} {ordinal(last)}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-      <p className="hint chart-note">
-        Grey lines are everyone else.{myTeam !== null && " Your team is in blue."}
-        {compare !== null && ` ${data.labels.get(compare)} is in orange.`}
-        {myTeam === null && compare === null && " Pick a manager above to follow their line."}
-      </p>
-    </div>
   );
 }
 
@@ -153,7 +79,7 @@ function useRange(data: LeagueData) {
   return { last, span, setSpan, from };
 }
 
-function RangePicker({ span, setSpan, last }: { span: number; setSpan: (n: number) => void; last: number }) {
+function RangePicker({ span, setSpan, last }: { span: number | null; setSpan: (n: number) => void; last: number }) {
   const options = [3, 5, 10].filter((n) => n < last);
   return (
     <div className="chips small" role="group" aria-label="Gameweeks">
@@ -169,36 +95,85 @@ function RangePicker({ span, setSpan, last }: { span: number; setSpan: (n: numbe
   );
 }
 
-function FormView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
+/**
+ * The form page's gameweeks: the "Last 5" style shortcuts, or any run picked
+ * from the From and To dropdowns. A picked run goes in the link
+ * (#/league/form?from=4&to=8) so it can be shared.
+ */
+function useFormRange(data: LeagueData) {
   const { last, span, setSpan, from } = useRange(data);
-  const rows = useMemo(() => computeStandings(data.league, last, from), [data, last, from]);
+  const [custom, setCustom] = useState(() => {
+    const q = hashParams();
+    return clampRange(Number(q.get("from")), Number(q.get("to")), last);
+  });
+  const pick = (range: { from: number; to: number } | null) => {
+    setCustom(range);
+    replaceHashParams({ from: range?.from, to: range?.to });
+  };
+  return {
+    last,
+    from: custom?.from ?? from,
+    to: custom?.to ?? last,
+    // No shortcut is lit while a picked run is showing.
+    span: custom ? null : span,
+    setSpan: (n: number) => {
+      pick(null);
+      setSpan(n);
+    },
+    pick,
+  };
+}
+
+function GameweekSelect({ label, value, last, onChange }: { label: string; value: number; last: number; onChange: (n: number) => void }) {
+  return (
+    <label className="range-select">
+      <span className="picker-label">{label}</span>
+      <select className="select" value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {Array.from({ length: last }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            GW{n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function FormView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
+  const { last, from, to, span, setSpan, pick } = useFormRange(data);
+  const rows = useMemo(() => computeStandings(data.league, to, from), [data, to, from]);
+  if (last < 1) return <p className="notice">No results yet. The form table starts after gameweek 1.</p>;
+  const subtitle = from === to ? `GW${to} only` : `GW${from} to GW${to}`;
   return (
     <section>
       <SectionHead title="Form">
-        {last > 0 && (
-          <ShareButton
-            what="the form table"
-            card={() =>
-              standingsPhoneCard(data, rows, myTeam, {
-                title: "Form table",
-                subtitle: from === last ? `GW${last} only` : `GW${from} to GW${last}`,
-                file: `form-gw${from}-${last}`,
-              })
-            }
-            full={() =>
-              standingsCard(data, rows, myTeam, {
-                title: "Form table",
-                subtitle: from === last ? `GW${last} only` : `GW${from} to GW${last}`,
-                file: `form-gw${from}-${last}-full`,
-              })
-            }
-          />
-        )}
+        <ShareButton
+          what="the form table"
+          card={() =>
+            standingsPhoneCard(data, rows, myTeam, {
+              title: "Form table",
+              subtitle,
+              file: `form-gw${from}-${to}`,
+            })
+          }
+          full={() =>
+            standingsCard(data, rows, myTeam, {
+              title: "Form table",
+              subtitle,
+              file: `form-gw${from}-${to}-full`,
+            })
+          }
+        />
       </SectionHead>
       <p className="hint">
-        The table over just GW{from}–{last}.
+        The table over just {from === to ? `GW${to}` : `GW${from} to GW${to}`}.
       </p>
       <RangePicker span={span} setSpan={setSpan} last={last} />
+      <div className="range-selects">
+        {/* Moving one end past the other brings the other along. */}
+        <GameweekSelect label="From" value={from} last={last} onChange={(n) => pick({ from: n, to: Math.max(n, to) })} />
+        <GameweekSelect label="To" value={to} last={last} onChange={(n) => pick({ from: Math.min(n, from), to: n })} />
+      </div>
       <StandingsTable rows={rows} myTeam={myTeam} />
     </section>
   );
@@ -609,12 +584,4 @@ function RecordList({
       </ol>
     </div>
   );
-}
-
-// ---------------------------------------------------------------- bits
-
-function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
