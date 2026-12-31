@@ -59,11 +59,28 @@ export interface Prediction {
   /** Who the numbers favour. Null when they're level to one decimal place. */
   winner: "home" | "away" | null;
   chance: WinChance;
+  /** Each side's XI with every player's expected points this gameweek, in team order. */
+  homeXi: PredictedPlayer[];
+  awayXi: PredictedPlayer[];
+}
+
+export interface PredictedPlayer {
+  element: number;
+  points: number;
 }
 
 export function predictMatch(home: ChanceSquad, away: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame): Prediction {
   const xPts = (s: ChanceSquad) => Math.round((s.score + outlook(s, gw, expected).mean) * 10) / 10;
+  const xi = (s: ChanceSquad): PredictedPlayer[] =>
+    s.players.filter((p) => p.counts).map((p) => ({ element: p.element, points: expected(p.element) * gamesOf(p.teamId, gw).length }));
   const h = xPts(home);
   const a = xPts(away);
-  return { home: h, away: a, winner: h === a ? null : h > a ? "home" : "away", chance: winChance(home, away, gw, expected) };
+  return {
+    home: h,
+    away: a,
+    winner: h === a ? null : h > a ? "home" : "away",
+    chance: winChance(home, away, gw, expected),
+    homeXi: xi(home),
+    awayXi: xi(away),
+  };
 }

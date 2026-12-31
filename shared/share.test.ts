@@ -10,7 +10,8 @@ import { trimPlayers } from "../worker/index";
 import type { Gameweek } from "./gameweek";
 import { liveMatches, toLiveGameweek, type LivePicks, type PlayerInfo, type RawLiveResponse } from "./live";
 import { Seasons, tradeVerdicts } from "./moves";
-import { matchCard, slug, topScorers, tradeCard, trimToWidth, wrapToWidth, type ShareNames, type VersusBlock } from "./share";
+import { matchCard, predictionCard, slug, topScorers, tradeCard, trimToWidth, wrapToWidth, type ShareNames, type VersusBlock } from "./share";
+import type { Prediction } from "./predict";
 import { managerLabels } from "./standings";
 import type { LeagueDetails, PlayersPayload, Trade, Transaction } from "./types";
 
@@ -84,6 +85,35 @@ describe("match result card (GW5)", () => {
 
   it("has no scorers before anyone plays", () => {
     expect(topScorers(null, 3)).toEqual([]);
+  });
+});
+
+describe("prediction card", () => {
+  const [a, b] = league.league_entries.map((e) => e.entry_id);
+  const xi = (from: number) => players.slice(from, from + 11).map((p, i) => ({ element: p.id, points: i / 2 }));
+  const p: Prediction = { home: 51.9, away: 49, winner: "home", chance: { home: 0.54, draw: 0.02, away: 0.44 }, homeXi: xi(0), awayXi: xi(20) };
+  const m = { homeEntry: a, awayEntry: b };
+
+  it("shows the predicted score, the winner and the chances, all outlined", () => {
+    const card = predictionCard(m, 6, p, names);
+    const [home, away] = versus(card.blocks).sides;
+    expect(card.subtitle).toBe(`Predicted winner: ${names.managers.get(a)}`);
+    expect([home.big, away.big]).toEqual(["51.9", "49.0"]);
+    expect([home.highlight, away.highlight]).toEqual([true, false]);
+    expect(home.badge).toEqual({ text: "54% to win", tone: "good", outline: true });
+    expect(home.rows.map((r) => r.value)).toEqual(["5.0", "4.5", "4.0"]);
+    expect(card.caption).toBe(`Gameweek 6 prediction: ${names.managers.get(a)} 51.9-49.0 ${names.managers.get(b)}.`);
+  });
+
+  it("lists the whole XI in team order when full", () => {
+    const [home] = versus(predictionCard(m, 6, p, names, true).blocks).sides;
+    expect(home.rows.map((r) => r.label)).toEqual(p.homeXi.map((x) => names.players.get(x.element)));
+  });
+
+  it("picks nobody when they're level", () => {
+    const card = predictionCard(m, 6, { ...p, away: 51.9, winner: null }, names);
+    expect(card.subtitle).toBe("Too close to call");
+    expect(versus(card.blocks).sides.some((s) => s.highlight)).toBe(false);
   });
 });
 
