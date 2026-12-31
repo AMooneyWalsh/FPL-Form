@@ -102,6 +102,14 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
   - 20 Dec: each player's usual score is now blended half and half with FPL's own `ep_this` from the main game (`/api/forecast`, matched by player `code` because main-game and Draft ids differ for ~70 players). Players in the same real match are correlated (same-club defenders 0.6, other teammates 0.2, defender v opposing attacker -0.22, other opponents -0.07), and the per-player spread is 1 + 0.55 x mean. All measured on GW1-15; the numbers are in `LINK` with a comment.
 - Season archive: `worker/archive.ts` saves everything from FPL into D1 every 10 minutes. Database `drafty-archive` connected 15 Dec. Claude can now use the Cloudflare API directly (see `docs/setup.md`), so don't ask the owner to click through the dashboard for D1, Workers or logs. See `docs/archive.md`.
 
+### Predicted scores and winners (31 Dec)
+
+- Live > Matches, any gameweek that hasn't kicked off: each card shows a predicted score, the predicted winner, the win chance, last five results and average. The "Next up" list shows the scores too. Owner's idea.
+- `shared/predict.ts`: best legal XI from each current squad on expected points (the real XI once the deadline passes). Same formula as the live win chance, plus FPL's chance of playing before the deadline. `/api/forecast` now also carries `next` (FPL's `ep_next`).
+- FPL's `ep_next` is just form x chance of playing (checked 31 Dec), so it knows nothing about opponents.
+- Backtest on GW6-18, using each week's own squads and only earlier results (injury flags weren't available): this formula called 60 of 89 decided matches. With fixture difficulty added at 10% a step it called 55, on points per game alone 50. Predicted totals ran about 4 points high (42.9 v 38.8), partly because of the missing injury flags. 89 matches is a small sample.
+- Only the next gameweek can be opened, because FPL has no forecast beyond it.
+
 ### Bugs and UX fixes from the December review (15 Dec, `docs/review-2026-12.md`)
 
 - Every "pts" goes through `pts()` in `shared/words.ts`, so it's "1 pt" not "1 pts".

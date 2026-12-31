@@ -666,23 +666,32 @@ export function trimFixtures(raw: string): string {
 }
 
 /**
- * FPL's forecast points for the current gameweek, keyed by player code (the
+ * FPL's forecast points for the current gameweek and the next, keyed by player code (the
  * main game's player ids don't always match Draft's; codes do).
  */
 export function trimForecast(raw: string): string {
   const b = JSON.parse(raw) as {
-    events?: { id: number; is_current: boolean }[];
-    elements?: { code: number; ep_this: string | null }[];
+    events?: { id: number; is_current: boolean; is_next?: boolean }[];
+    elements?: { code: number; ep_this: string | null; ep_next?: string | null }[];
   };
   if (!Array.isArray(b.elements) || !Array.isArray(b.events)) throw new Error("Unexpected bootstrap shape");
   const event = b.events.find((e) => e.is_current)?.id ?? null;
-  const points: Record<string, number> = {};
-  for (const e of b.elements) {
-    if (e.ep_this === null || e.ep_this === undefined) continue;
-    const n = Number(e.ep_this);
-    if (Number.isFinite(n)) points[e.code] = n;
-  }
-  return JSON.stringify({ event, points } satisfies Forecast);
+  const nextEvent = b.events.find((e) => e.is_next)?.id;
+  const pointsFrom = (key: "ep_this" | "ep_next") => {
+    const points: Record<string, number> = {};
+    for (const e of b.elements ?? []) {
+      const raw = e[key];
+      if (raw === null || raw === undefined) continue;
+      const n = Number(raw);
+      if (Number.isFinite(n)) points[e.code] = n;
+    }
+    return points;
+  };
+  return JSON.stringify({
+    event,
+    points: pointsFrom("ep_this"),
+    ...(nextEvent === undefined ? {} : { next: { event: nextEvent, points: pointsFrom("ep_next") } }),
+  } satisfies Forecast);
 }
 
 /** The main-game league table, cut down to name, rank and total. */

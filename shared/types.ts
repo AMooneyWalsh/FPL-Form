@@ -179,13 +179,15 @@ export interface PlayerSummary {
   matches: PlayerMatch[];
 }
 
-/** An upcoming Premier League match, from bootstrap-static. */
-/** FPL's own expected points for the current gameweek, by player code. */
+/** FPL's own expected points for the current gameweek and the next one, by player code. */
 export interface Forecast {
   event: number | null;
   points: Record<string, number>;
+  /** Missing after the last gameweek. */
+  next?: { event: number; points: Record<string, number> };
 }
 
+/** An upcoming Premier League match, from bootstrap-static. */
 export interface UpcomingFixture {
   event: number;
   home: number;

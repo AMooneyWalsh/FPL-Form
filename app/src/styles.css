@@ -1374,8 +1374,25 @@ button.more {
 }
 
 .pairings li {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--sp-3);
   padding: 6px 0;
   border-top: 1px solid var(--line);
+}
+
+.pairings li > :last-child {
+  text-align: right;
+}
+
+.pairing-score {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pairing-score .winner {
+  font-weight: 700;
+  color: var(--text);
 }
 
 .pairings li:first-child {
@@ -3948,4 +3965,50 @@ main section {
 
 .lv-chance-words strong {
   color: var(--text);
+}
+
+/* Match card before kick-off: the predicted score, winner and chances. */
+.lv-predict {
+  padding-bottom: var(--sp-3);
+  text-align: center;
+}
+
+.lv-predict p {
+  margin: 0;
+}
+
+.lv-predict-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.lv-predict-nums {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--sp-3);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-predict-nums span:first-child {
+  text-align: right;
+}
+
+.lv-predict-nums span:last-child {
+  text-align: left;
+}
+
+.lv-predict p.lv-predict-winner {
+  margin-bottom: var(--sp-3);
+}
+
+.lv-predict p.lv-chance-words {
+  margin-top: var(--sp-1);
+}
+
+.lv-predict-link {
+  display: inline-block;
+  padding: var(--sp-2) var(--sp-3) 0;
+  font-size: var(--fs-sm);
 }

@@ -4,10 +4,16 @@
 // lifts every defender at once), so the spread allows for that. A normal
 // approximation is plenty for a "72%" on a card.
 
-import { gamesOf, type LiveFixture, type LiveGameweek, type LivePlayer, type LiveSquad } from "./live";
+import { gamesOf, type LiveFixture, type LiveGameweek, type LivePlayer } from "./live";
 
 /** Points a player usually scores in a full game. */
 export type ExpectedPerGame = (element: number) => number;
+
+/** The parts of a squad the win chance needs, so a squad that's only predicted works too. */
+export interface ChanceSquad {
+  score: number;
+  players: Pick<LivePlayer, "element" | "teamId" | "position" | "counts" | "status">[];
+}
 
 /** Points a player has already banked just by playing (appearance points). */
 const APPEARANCE = 2;
@@ -55,7 +61,7 @@ export interface Outlook {
   left: number;
 }
 
-function piecesOf(squad: LiveSquad, gw: LiveGameweek, expected: ExpectedPerGame, side: 1 | -1): { pieces: Piece[]; left: number } {
+function piecesOf(squad: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame, side: 1 | -1): { pieces: Piece[]; left: number } {
   const pieces: Piece[] = [];
   let left = 0;
   for (const p of squad.players) {
@@ -74,7 +80,7 @@ function piecesOf(squad: LiveSquad, gw: LiveGameweek, expected: ExpectedPerGame,
   return { pieces, left };
 }
 
-function isDefence(p: LivePlayer): boolean {
+function isDefence(p: Pick<LivePlayer, "position">): boolean {
   return p.position === "GKP" || p.position === "DEF";
 }
 
@@ -112,7 +118,7 @@ function margin(pieces: Piece[]): { mean: number; variance: number } {
 }
 
 /** What a squad can still add this gameweek. */
-export function outlook(squad: LiveSquad, gw: LiveGameweek, expected: ExpectedPerGame): Outlook {
+export function outlook(squad: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame): Outlook {
   const { pieces, left } = piecesOf(squad, gw, expected, 1);
   const m = margin(pieces);
   return { mean: m.mean, variance: m.variance, left };
@@ -135,7 +141,7 @@ function phi(x: number): number {
  * Chance each side wins (or it's a draw), from the live scores and what's
  * left. When nothing is left the answer is just the current result.
  */
-export function winChance(home: LiveSquad, away: LiveSquad, gw: LiveGameweek, expected: ExpectedPerGame): WinChance {
+export function winChance(home: ChanceSquad, away: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame): WinChance {
   const pieces = [...piecesOf(home, gw, expected, 1).pieces, ...piecesOf(away, gw, expected, -1).pieces];
   const m = margin(pieces);
   if (m.variance <= 0.01) {

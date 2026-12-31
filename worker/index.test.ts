@@ -362,6 +362,18 @@ describe("trimForecast", () => {
     };
     expect(JSON.parse(trimForecast(JSON.stringify(raw)))).toEqual({ event: 16, points: { "111": 5.5, "333": 0 } });
   });
+
+  it("adds the next gameweek's when there is one", () => {
+    const raw = {
+      events: [{ id: 16, is_current: true, is_next: false }, { id: 17, is_current: false, is_next: true }],
+      elements: [{ code: 111, ep_this: "5.5", ep_next: "4.1" }, { code: 222, ep_this: "1.0", ep_next: null }],
+    };
+    expect(JSON.parse(trimForecast(JSON.stringify(raw)))).toEqual({
+      event: 16,
+      points: { "111": 5.5, "222": 1 },
+      next: { event: 17, points: { "111": 4.1 } },
+    });
+  });
 });
 
 describe("team sheets route", () => {
