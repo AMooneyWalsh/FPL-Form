@@ -288,30 +288,34 @@ function versus(pen: Pen, b: VersusBlock, x: number, y: number, w: number): numb
   const panelW = (w - gap) / 2;
   const innerW = panelW - 2 * pad;
   const measureOnly = { ...pen, draw: false };
-  const headH = Math.max(...b.sides.map((s) => sideHead(measureOnly, s, 0, 0, innerW)));
+  // The one hero number: bigger than anything on the site, it's what the picture is for.
+  // Shrinks (the same on both sides) when one is too wide for its panel, e.g. a decimal.
+  const hero = t.size("--fs-xxl") * 1.75;
+  const widest = Math.max(...b.sides.map((s) => measure(pen, { size: hero, weight: 800, color: "" })(s.big ?? "")));
+  const bigSize = widest > innerW ? Math.floor((hero * innerW * 0.98) / widest) : hero;
+  const headH = Math.max(...b.sides.map((s) => sideHead(measureOnly, s, 0, 0, innerW, bigSize)));
   const rowsH = Math.max(...b.sides.map((s) => sideRows(measureOnly, s, 0, 0, innerW)));
   const h = pad + headH + rowsH + pad;
   b.sides.forEach((s, i) => {
     const left = x + i * (panelW + gap);
     if (s.highlight) box(pen, left, y, panelW, h, { fill: t.color("--good-bg"), stroke: t.color("--good"), radius: t.size("--r-lg") });
     else card(pen, left, y, panelW, h);
-    sideHead(pen, s, left + pad, y + pad, innerW);
+    sideHead(pen, s, left + pad, y + pad, innerW, bigSize);
     sideRows(pen, s, left + pad, y + pad + headH, innerW);
   });
   return h;
 }
 
 /** Name, detail, the big number, badge and note, centred. */
-function sideHead(pen: Pen, s: VersusSide, x: number, y: number, w: number): number {
+function sideHead(pen: Pen, s: VersusSide, x: number, y: number, w: number, bigSize: number): number {
   const { t } = pen;
   const mid = x + w / 2;
   let h = line(pen, s.name, mid, y, w, { size: t.size("--fs-xl"), weight: 700, color: t.color("--text"), align: "center" });
   if (s.detail) h += line(pen, s.detail, mid, y + h, w, { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" });
   if (s.big !== undefined) {
-    // The one hero number: bigger than anything on the site, it's what the picture is for.
     const color = s.highlight ? t.color("--good-text") : t.color("--text");
     h += t.size("--sp-2");
-    h += line(pen, s.big, mid, y + h, w, { size: t.size("--fs-xxl") * 1.75, weight: 800, color, align: "center", leading: 1.05 });
+    h += line(pen, s.big, mid, y + h, w, { size: bigSize, weight: 800, color, align: "center", leading: 1.05 });
   }
   const small: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--muted"), align: "center" };
   if (s.bigLabel) h += line(pen, s.bigLabel, mid, y + h, w, small);

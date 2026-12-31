@@ -23,7 +23,7 @@ import {
   type SheetSpot,
   weekStanding,
 } from "../../shared/live";
-import { matchCard, type ShareBlock } from "../../shared/share";
+import { matchCard, predictionCard, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
 import type { Envelope, Forecast, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
@@ -430,7 +430,18 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
         </span>
         <MatchSide entry={m.awayEntry} squad={m.away} ctx={ctx} right />
       </button>
-      {prediction && <PredictionPanel p={prediction} m={m} ctx={ctx} />}
+      {prediction && (
+        <>
+          <PredictionPanel p={prediction} m={m} ctx={ctx} />
+          <div className="share-row lv-share">
+            <ShareButton
+              what={`the prediction for ${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
+              card={() => predictionCard(m, ctx.gw.event, prediction, shareNames(ctx.data))}
+              full={() => predictionCard(m, ctx.gw.event, prediction, shareNames(ctx.data), true)}
+            />
+          </div>
+        </>
+      )}
       {m.home && m.away && !decided && phase !== "upcoming" && <WinChanceBar home={m.home} away={m.away} homeEntry={m.homeEntry} awayEntry={m.awayEntry} ctx={ctx} />}
       {m.home && m.away && phase !== "upcoming" && (
         <div className="share-row lv-share">

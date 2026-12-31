@@ -4,7 +4,9 @@
 
 import type { LiveMatch, LiveSquad } from "./live";
 import type { TradeSide, TradeVerdict } from "./moves";
+import type { PredictedPlayer, Prediction } from "./predict";
 import type { RecapMatch, RecapWords } from "./recap";
+import { asPercents } from "./winchance";
 
 // ---------------------------------------------------------------- what a card holds
 
@@ -348,6 +350,47 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
             ? `${home} beat ${away} ${h}-${a} in gameweek ${event}.`
             : `${away} beat ${home} ${a}-${h} in gameweek ${event}.`,
     file: slug(`gw${event} ${home} v ${away}${full ? " full" : ""}`),
+  };
+}
+
+/**
+ * A match that hasn't kicked off: the predicted score, who should win, each
+ * side's chance and the three players expected to do most. Full lists the XI.
+ */
+export function predictionCard(m: Pick<LiveMatch, "homeEntry" | "awayEntry">, event: number, p: Prediction, names: ShareNames, full = false): ShareCard {
+  const home = names.managers.get(m.homeEntry) ?? "Someone";
+  const away = names.managers.get(m.awayEntry) ?? "Someone";
+  const chance = asPercents(p.chance);
+  const side = (entry: number, name: string, points: number, percent: number, wins: boolean, xi: PredictedPlayer[]): VersusSide => ({
+    name,
+    detail: names.teams.get(entry),
+    big: points.toFixed(1),
+    highlight: wins,
+    // Always outlined: nothing has happened yet.
+    badge: { text: `${percent}% to win`, tone: wins ? "good" : "neutral", outline: true },
+    rows: (full ? xi : [...xi].sort((a, b) => b.points - a.points).slice(0, 3)).map((x) => ({
+      label: names.players.get(x.element) ?? "Someone",
+      value: x.points.toFixed(1),
+    })),
+  });
+  const winner = p.winner === null ? null : p.winner === "home" ? home : away;
+  const score = `${home} ${p.home.toFixed(1)}-${p.away.toFixed(1)} ${away}`;
+  return {
+    kicker: names.league,
+    title: `Gameweek ${event}`,
+    subtitle: winner === null ? "Too close to call" : `Predicted winner: ${winner}`,
+    tag: { text: "Prediction", tone: "neutral" },
+    blocks: [
+      {
+        kind: "versus",
+        sides: [
+          side(m.homeEntry, home, p.home, chance.home, p.winner === "home", p.homeXi),
+          side(m.awayEntry, away, p.away, chance.away, p.winner === "away", p.awayXi),
+        ],
+      },
+    ],
+    caption: `Gameweek ${event} prediction: ${score}.`,
+    file: slug(`gw${event} prediction ${home} v ${away}${full ? " full" : ""}`),
   };
 }
 

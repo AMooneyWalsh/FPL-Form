@@ -22,7 +22,7 @@ export type PageId = (typeof SITE)[number]["id"];
  * only the first few are shown.
  */
 export const WHATS_NEW: { date: string; text: string; href?: string }[] = [
-  { date: "31 Dec", text: "Predicted scores and winners for the next gameweek", href: "#/live/matches" },
+  { date: "31 Dec", text: "Predicted scores and winners for the next gameweek, with pictures to share", href: "#/live/matches" },
   { date: "21 Dec", text: "Follow any team up and down the table, week by week", href: "#/league/table" },
   { date: "21 Dec", text: "Form table for any run of gameweeks", href: "#/league/form" },
   { date: "15 Dec", text: "Live win chance on every match", href: "#/live/matches" },
