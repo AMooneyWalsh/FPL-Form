@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import type { LiveGameweek } from "./live";
+import { chanceOfPlaying, expectedPerGame, forecastPoints, predictMatch, projectedSquad } from "./predict";
+import type { Player, SquadRules } from "./types";
+
+const rules = {
+  play: 11,
+  select: { GKP: 2, DEF: 5, MID: 5, FWD: 3 },
+  minPlay: { GKP: 1, DEF: 3, MID: 2, FWD: 1 },
+  maxPlay: { GKP: 1, DEF: 5, MID: 5, FWD: 3 },
+} as SquadRules;
+
+const SHAPE: Player["position"][] = ["GKP", "GKP", "DEF", "DEF", "DEF", "DEF", "DEF", "MID", "MID", "MID", "MID", "MID", "FWD", "FWD", "FWD"];
+/** Fifteen players who each average `avg`, all at one club. */
+const squad = (from: number, teamId: number, avg: number, change: (p: Player, i: number) => Partial<Player> = () => ({})): Player[] =>
+  SHAPE.map((position, i) => {
+    const p = { id: from + i, code: 1000 + from + i, teamId, position, pointsPerGame: avg, form: avg, status: "a", chanceNext: null } as Player;
+    return { ...p, ...change(p, i) };
+  });
+
+const match = (id: number, teamH: number, teamA: number) => ({ id, teamH, teamA, started: false, finished: false, finishedProvisional: false, minutes: 0 });
+const gw = (...fixtures: ReturnType<typeof match>[]) => ({ event: 19, fixtures }) as unknown as LiveGameweek;
+const mapOf = (...lists: Player[][]) => new Map(lists.flat().map((p) => [p.id, p]));
+const run = (a: Player[], b: Player[], g: LiveGameweek) => {
+  const expected = expectedPerGame(mapOf(a, b), g, null, chanceOfPlaying);
+  return predictMatch(projectedSquad(a, g, rules, expected), projectedSquad(b, g, rules, expected), g, expected);
+};
+
+describe("predictMatch", () => {
+  const one = gw(match(1, 1, 2));
+
+  it("backs the side with more expected points, over eleven players", () => {
+    const p = run(squad(1, 1, 5), squad(101, 2, 4), one);
+    expect(p).toMatchObject({ home: 55, away: 44, winner: "home" });
+    expect(p.chance.home).toBeGreaterThan(p.chance.away);
+  });
+
+  it("has no winner when they're level", () => {
+    expect(run(squad(1, 1, 4), squad(101, 2, 4), one).winner).toBeNull();
+  });
+
+  it("leaves out injured players and scales doubts", () => {
+    // Both keepers: one out, one 50%. The bench covers a missing midfielder.
+    const hurt = squad(1, 1, 4, (_, i) => (i === 0 || i === 7 ? { status: "i", chanceNext: 0 } : i === 1 ? { status: "d", chanceNext: 50 } : {}));
+    expect(run(hurt, squad(101, 2, 4), one)).toMatchObject({ home: 42, away: 44, winner: "away" });
+  });
+
+  it("counts a double gameweek twice and a blank as nothing", () => {
+    expect(run(squad(1, 1, 4), squad(101, 9, 4), gw(match(1, 1, 2), match(2, 3, 1)))).toMatchObject({ home: 88, away: 0 });
+  });
+});
+
+describe("forecastPoints", () => {
+  const f = { event: 18, points: { "1": 2 }, next: { event: 19, points: { "1": 3 } } };
+  it("picks the gameweek asked for, and nothing further ahead", () => {
+    expect(forecastPoints(f, 18)).toEqual({ "1": 2 });
+    expect(forecastPoints(f, 19)).toEqual({ "1": 3 });
+    expect(forecastPoints(f, 20)).toBeNull();
+    expect(forecastPoints({ event: 18, points: {} }, 19)).toBeNull();
+  });
+});
