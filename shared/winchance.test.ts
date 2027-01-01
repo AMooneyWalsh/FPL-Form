@@ -34,6 +34,15 @@ describe("winChance", () => {
     expect(c.home).toBeGreaterThan(0.8);
   });
 
+  it("doesn't get carried away by expected points, but keeps full credit for points scored", () => {
+    const g = gw([fixture(1, 1, 2)]);
+    const eleven = (from: number, team: number) => Array.from({ length: 11 }, (_, i) => player(from + i, team, "to-play"));
+    const better = winChance(squad(0, eleven(1, 1)), squad(0, eleven(101, 2)), g, (el) => (el < 100 ? 4.5 : 3.5));
+    const ahead = winChance(squad(11, eleven(1, 1)), squad(0, eleven(101, 2)), g, (el) => (el < 100 ? 4 : 4));
+    expect(better.home).toBeGreaterThan(0.5);
+    expect(better.home).toBeLessThan(ahead.home);
+  });
+
   it("ignores bench players who don't count, and counts part of a game in progress", () => {
     const g = gw([fixture(1, 1, 2, { started: true, minutes: 45 })]);
     const o = outlook(squad(0, [player(1, 1, "playing"), player(2, 2, "to-play", false)]), g, () => 6);

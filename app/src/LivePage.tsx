@@ -25,7 +25,7 @@ import {
 } from "../../shared/live";
 import { matchCard, predictionCard, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
-import type { Envelope, Forecast, Player, TeamSheets } from "../../shared/types";
+import type { Envelope, Forecast, GameweekOutlook, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
 import { ordinal } from "../../shared/recap";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
@@ -36,6 +36,7 @@ import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
 import { chanceOfPlaying, expectedPerGame, predictMatch, projectedSquad, type Prediction } from "../../shared/predict";
+import { scores } from "../../shared/results";
 import { asPercents, winChance, type ExpectedPerGame, type WinChance } from "../../shared/winchance";
 
 export const LIVE_VIEWS = [
@@ -67,6 +68,8 @@ interface Ctx {
   sheets: TeamSheets | null;
   /** FPL's own expected points for this gameweek and the next, if its main site answered. */
   forecast: Forecast | null;
+  /** Recent minutes and match difficulty, for the same. */
+  outlook: GameweekOutlook | null;
   forecastLoading: boolean;
 }
 
@@ -87,6 +90,9 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   // For the win chance this week, and the predictions for the next one.
   const wantForecast = event > current || (isCurrent && !data.game.current_event_finished) || showNext;
   const forecast = useApi<Envelope<Forecast>>(wantForecast ? "/api/forecast" : null, 3600);
+  const outlookEvent = showNext ? event + 1 : event;
+  const outlook = useApi<Envelope<GameweekOutlook>>(wantForecast ? `/api/outlook/${outlookEvent}` : null, 3600);
+  const outlookReady = outlook.status === "ready" && outlook.value.data.event === outlookEvent;
 
   if (current < 1) return <p className="notice">The season hasn't started yet. Live scores appear here from gameweek 1.</p>;
   return (
@@ -101,7 +107,8 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
           next={showNext && next.status === "ready" ? next.value.data : null}
           sheets={wantSheets && sheets.status === "ready" ? sheets.value.data : null}
           forecast={forecast.status === "ready" ? forecast.value.data : null}
-          forecastLoading={wantForecast && forecast.status === "loading"}
+          outlook={outlookReady ? outlook.value.data : null}
+          forecastLoading={wantForecast && (forecast.status === "loading" || (!outlookReady && outlook.status !== "error"))}
           data={data}
           myTeam={myTeam}
           view={view}
@@ -166,6 +173,7 @@ function LiveView({
   next,
   sheets,
   forecast,
+  outlook,
   forecastLoading,
   data,
   myTeam,
@@ -175,6 +183,7 @@ function LiveView({
   next: LiveGameweek | null;
   sheets: TeamSheets | null;
   forecast: Forecast | null;
+  outlook: GameweekOutlook | null;
   forecastLoading: boolean;
   data: LeagueData;
   myTeam: number | null;
@@ -197,9 +206,10 @@ function LiveView({
       table: phase === "upcoming" ? computeStandings(data.league) : liveTable(data.league, gw.event, matches),
       sheets,
       forecast,
+      outlook,
       forecastLoading,
     };
-  }, [data, gw, myTeam, sheets, forecast, forecastLoading]);
+  }, [data, gw, myTeam, sheets, forecast, outlook, forecastLoading]);
 
   return (
     <>
@@ -280,13 +290,13 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
         {phase === "upcoming" && (
           <Explainer label="How the predictions work">
             <p>
-              Each player's expected points come from his points per game and recent form, his fitness, and FPL's own
-              forecast. Before the deadline we add up the best XI each manager could pick from their squad now. After it, we
+              Each player's expected points come from his points per game and recent form, FPL's own forecast, his
+              minutes over the last five gameweeks, how hard his match is, and his fitness. Before the deadline we add up the best XI each manager could pick from their squad now. After it, we
               use the XI they actually picked.
             </p>
             <p>
-              It doesn't allow for how hard the fixtures are. When we tried that on this season's matches it picked fewer
-              winners. Run on gameweeks 6 to 18, the formula as it is got about 2 in 3 right.
+              We checked it on gameweeks 6 to 18. It picks the right winner about 3 times in 5, and misses a manager's score
+              by about 9 points on average. FPL is hard to predict, so treat close ones as a coin toss.
             </p>
           </Explainer>
         )}
@@ -469,19 +479,19 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
 }
 
 /** What each player usually scores in a game, with FPL's own forecast mixed in when it's for this gameweek. */
-function expectedFor({ data, gw, forecast }: Ctx): ExpectedPerGame {
-  return expectedPerGame(data.players, gw, forecast);
+function expectedFor({ data, gw, forecast, outlook }: Ctx): ExpectedPerGame {
+  return expectedPerGame(data.players, gw, forecast, outlook);
 }
 
 /**
  * Who should win a match that hasn't started. Uses the real XIs once the
  * deadline has passed, otherwise each squad's best XI on expected points.
  */
-function predictionFor(m: LiveMatch, gw: LiveGameweek, { data, forecast, forecastLoading }: Ctx): Prediction | null {
-  // Wait for FPL's forecast, so the numbers don't change a moment after they appear.
+function predictionFor(m: LiveMatch, gw: LiveGameweek, { data, forecast, outlook, forecastLoading }: Ctx): Prediction | null {
+  // Wait for all the numbers, so the score doesn't change a moment after they appear.
   if (forecastLoading || gw.fixtures.length === 0) return null;
-  if (m.home && m.away) return predictMatch(m.home, m.away, gw, expectedPerGame(data.players, gw, forecast));
-  const expected = expectedPerGame(data.players, gw, forecast, chanceOfPlaying);
+  if (m.home && m.away) return predictMatch(m.home, m.away, gw, expectedPerGame(data.players, gw, forecast, outlook));
+  const expected = expectedPerGame(data.players, gw, forecast, outlook, chanceOfPlaying);
   const squad = (entry: number) => data.playerList.filter((p) => data.owners.get(p.id) === entry);
   const [home, away] = [squad(m.homeEntry), squad(m.awayEntry)];
   if (home.length === 0 || away.length === 0) return null;
@@ -525,7 +535,7 @@ function ChanceBar({ chance, homeEntry, awayEntry, ctx }: { chance: WinChance; h
   const c = asPercents(chance);
   const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
   return (
-    <div className="lv-chance" title="Each side's chance of winning, from the score now, what their players still to play usually score and FPL's own forecast, allowing for teammates in the same match scoring together">
+    <div className="lv-chance" title="Each side's chance of winning, from the score now and what their players still to play should score (form, minutes, fixture and FPL's own forecast), allowing for teammates in the same match scoring together">
       <div className="lv-chance-bar" aria-hidden="true">
         <span className="home" style={{ flexGrow: c.home }} />
         {c.draw > 0 && <span className="draw" style={{ flexGrow: c.draw }} />}
@@ -542,6 +552,12 @@ function ChanceBar({ chance, homeEntry, awayEntry, ctx }: { chance: WinChance; h
       </p>
     </div>
   );
+}
+
+/** Average score over the same last five matches as the W/D/L chips. */
+function lastFiveAverage(ctx: Ctx, entry: number): number {
+  const last = scores(ctx.data.league).filter((s) => s.entryId === entry).slice(-5);
+  return Math.round(last.reduce((sum, s) => sum + s.score, 0) / last.length);
 }
 
 function MatchSide({ entry, squad, ctx, right }: { entry: number; squad: LiveSquad | null; ctx: Ctx; right?: boolean }) {
@@ -563,10 +579,12 @@ function MatchSide({ entry, squad, ctx, right }: { entry: number; squad: LiveSqu
           ))}
         </span>
       )}
+      {row && ctx.phase === "upcoming" && row.played > 0 && (
+        <span className="lv-rec">{lastFiveAverage(ctx, entry)} avg, last 5</span>
+      )}
       {row && (
         <span className="lv-rec">
           {row.won}-{row.drawn}-{row.lost}
-          {ctx.phase === "upcoming" && row.played > 0 && ` · ${Math.round(row.pointsFor / row.played)} avg`}
         </span>
       )}
       {squad && <Dots squad={squad} />}

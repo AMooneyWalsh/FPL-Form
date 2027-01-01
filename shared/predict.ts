@@ -5,7 +5,7 @@
 
 import { bestXi } from "./lineups";
 import { gamesOf, type LiveGameweek } from "./live";
-import type { Forecast, Player, SquadRules } from "./types";
+import type { Forecast, GameweekOutlook, Player, SquadRules } from "./types";
 import { isOut } from "./waivers";
 import { outlook, usualPoints, winChance, type ChanceSquad, type ExpectedPerGame, type WinChance } from "./winchance";
 
@@ -16,10 +16,45 @@ export function forecastPoints(forecast: Forecast | null, event: number): Record
   return forecast.next?.event === event ? forecast.next.points : null;
 }
 
-/** What each player usually scores in a game: 0.6 x points per game + 0.4 x form, half and half with FPL's forecast. */
-export function expectedPerGame(players: Map<number, Player>, gw: LiveGameweek, forecast: Forecast | null, chance: (p: Player) => number = () => 1): ExpectedPerGame {
+/**
+ * How much fixture difficulty and minutes move a player's expected points.
+ * Measured on 2026/27 GW6-18 (docs/handover.md): each step of difficulty from
+ * the middle (3) is worth 10%, and someone who hasn't played lately loses half.
+ */
+const PER_DIFFICULTY_STEP = 0.1;
+const MINUTES_WEIGHT = 0.5;
+
+/** Share of his club's recent minutes a player has been on the pitch for, 0 to 1. 1 when there's nothing to go on. */
+export function minutesShare(p: Player, outlook: GameweekOutlook): number {
+  const games = outlook.games[p.teamId] ?? 0;
+  return games === 0 ? 1 : Math.min(1, (outlook.minutes[p.id] ?? 0) / (90 * games));
+}
+
+/** Multiplier for this gameweek's matches: above 1 for easy ones. A double uses the average. */
+export function fixtureFactor(p: Player, gw: LiveGameweek, outlook: GameweekOutlook): number {
+  const games = gamesOf(p.teamId, gw);
+  if (games.length === 0) return 1;
+  const factor = games.map((f) => {
+    const d = outlook.difficulty[f.id]?.[f.teamH === p.teamId ? 0 : 1] ?? 3;
+    return 1 + PER_DIFFICULTY_STEP * (3 - d);
+  });
+  return factor.reduce((s, x) => s + x, 0) / factor.length;
+}
+
+/**
+ * What each player should score per game this gameweek: 0.6 x points per game +
+ * 0.4 x form, half and half with FPL's forecast, then adjusted for how much
+ * he's been playing and how hard his match is.
+ */
+export function expectedPerGame(
+  players: Map<number, Player>,
+  gw: LiveGameweek,
+  forecast: Forecast | null,
+  outlook: GameweekOutlook | null,
+  chance: (p: Player) => number = () => 1,
+): ExpectedPerGame {
   const theirs = forecastPoints(forecast, gw.event);
-  return usualPoints(
+  const usual = usualPoints(
     (el) => {
       const p = players.get(el);
       return p ? (0.6 * p.pointsPerGame + 0.4 * p.form) * chance(p) : 2;
@@ -30,6 +65,12 @@ export function expectedPerGame(players: Map<number, Player>, gw: LiveGameweek, 
     },
     (el) => gamesOf(players.get(el)?.teamId, gw).length,
   );
+  if (outlook?.event !== gw.event) return usual;
+  return (el) => {
+    const p = players.get(el);
+    if (!p) return usual(el);
+    return usual(el) * (1 - MINUTES_WEIGHT + MINUTES_WEIGHT * minutesShare(p, outlook)) * fixtureFactor(p, gw, outlook);
+  };
 }
 
 /** FPL's chance of him playing the next gameweek, 0 to 1. Its own forecast already allows for this; our half needs it too. */
