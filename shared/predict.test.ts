@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveGameweek } from "./live";
-import { atDeadline, expectedPerGame, explainPoints, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
+import { liveExpected, atDeadline, expectedPerGame, explainPoints, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
 import type { Player, SquadRules } from "./types";
 
 const rules = {
@@ -113,5 +113,16 @@ describe("atDeadline", () => {
     const then = atDeadline(mapOf([a, b, late]), snap);
     const expected = expectedPerGame(then.players, gw(match(1, 1, 2)), then.forecast, null);
     expect([a, b, late].map((p) => expected(p.id))).toEqual([4, 0, 0]);
+  });
+});
+
+describe("expected points while a gameweek is on", () => {
+  it("keeps the deadline's numbers when form moves, and drops anyone ruled out since", () => {
+    const now = new Map([
+      [1, { id: 1, status: "a", chanceNext: null, form: 1 }],
+      [2, { id: 2, status: "i", chanceNext: 0, form: 5 }],
+    ]) as unknown as Parameters<typeof liveExpected>[1];
+    const live = liveExpected(() => 7.3, now);
+    expect([live(1), live(2)]).toEqual([7.3, 0]);
   });
 });

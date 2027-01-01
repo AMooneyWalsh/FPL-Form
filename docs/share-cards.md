@@ -6,6 +6,8 @@ The owner asked for "a consistent, professional visual identity. Not shitty huge
 
 - **Band**: the site's mark, league name and title together, tag on the right, faint pitch markings, a green to purple line under it. Same on every picture. Footer: site name left, date and time right (live numbers go out of date).
 - **Type**: nothing above `--fs-xxl` x 1.15 (the score). Names and lists `--fs-sm`/`--fs-md`, labels `--fs-xs`. Long text shrinks a little (`fitted`) before it's ever cut.
+- **Never clip on the canvas.** The owner's iPhone ignored it and the header circle ran on below. Paint over, or draw the exact shape.
+- **Spell out xP** once per picture ("xP: expected points").
 - **No empty space**: if a picture is mostly padding, it's missing something worth saying.
 - Players always come with their shirt (`shirt` on a row, `looks` in `shareNames`), loaded before drawing, club letters if one fails.
 
@@ -17,10 +19,12 @@ The owner: "sharing pre / during / post GW will have different expectations". Al
 |---|---|---|---|
 | Question it answers | Who should win, and why? | Who's going to win, and who's left? | How was it won? |
 | Scoreboard | Predicted score, chances | Score, players to play, live chances | Score, margin, xP |
-| Facts | Last five average, last meeting, biggest edge by position | On course for, next kick-off and who's in it, star so far | Upset, bench that would have won it, star, let-down, table moves |
-| Phone size | Ones to watch, position by position | Still to come (playing first), done | Top scorers, position by position |
+| Facts | Last five average (a number each side), last meeting, biggest edge by position | On course for, next kick-off and who's in it, star so far | Upset, bench that would have won it, star, let-down, table moves |
+| Phone size | Ones to watch, position by position | On now, still to play (next five by kick-off with opponent, the rest named), done | Top scorers, position by position |
 | Full data | Whole XI | Everyone and the bench, all facts | Same |
 | Pitch | Expected points | Points and state by colour | Same |
+
+Records on a match still going on leave that match out (`standing` in `LivePage.tsx`), on the page too. "On course for" and the win chance use the deadline's expected points, so they agree with the xP beside them (`liveExpected`).
 
 **Share all** (Live > Matches heading, `roundShare` and `roundCard`) is the whole gameweek on one picture: predictions, then scores with players left and chances, then results with the week's facts.
 

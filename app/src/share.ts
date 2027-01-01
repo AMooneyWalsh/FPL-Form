@@ -265,6 +265,9 @@ function layout(pen: Pen, c: ShareCard, height: number): number {
     ctx.fillStyle = t.color("--brand");
     ctx.fillRect(0, 0, width, bandH);
     markings(pen, width, bandH);
+    // Painted over, not clipped: some iPhones ignore the clip and the circle ran on below.
+    ctx.fillStyle = t.color("--bg");
+    ctx.fillRect(0, bandH, width, height - bandH);
     band(pen, c, gutter, inner);
     // A thin line of colour under it, on every picture.
     const edge = ctx.createLinearGradient(0, 0, width, 0);
@@ -299,10 +302,6 @@ function stamp(): string {
 /** Faint pitch lines at the right of the band: the centre circle and halfway line. */
 function markings(pen: Pen, width: number, height: number) {
   const { ctx, t } = pen;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, width, height);
-  ctx.clip();
   ctx.strokeStyle = t.color("--on-brand-subtle");
   ctx.lineWidth = 2 * SCALE;
   const x = width - 84 * SCALE;
@@ -315,7 +314,6 @@ function markings(pen: Pen, width: number, height: number) {
   ctx.moveTo(x, 0);
   ctx.lineTo(x, height);
   ctx.stroke();
-  ctx.restore();
 }
 
 /** The site's mark (app/public/favicon.svg), for the band: a white D and a green ball. */
@@ -529,7 +527,7 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
     const total = wide()[0] + wide()[1] + dash;
     if (total > most) score.size *= most / total;
     // The same width each way, so the dash sits in the middle of the picture.
-    const numW = Math.max(...wide());
+    const numW = Math.max(...wide(), b.xp ? 46 * SCALE : 0);
     const mid = x + w / 2;
     const sideW = inner / 2 - numW - dash / 2 - t.size("--sp-3");
     const small: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
@@ -540,7 +538,7 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
       let h = fitted(p, s.name, at, top, sideW, { size: t.size("--fs-lg"), weight: 700, color: t.color("--text"), align });
       if (s.team) h += fitted(p, s.team, at, top + h, sideW, { ...small, align });
       if (s.record) h += line(p, s.record, at, top + h, sideW, { ...small, align });
-      if (s.note) h += line(p, s.note, at, top + h, sideW, { ...small, weight: 700, align });
+      if (s.note) h += fitted(p, s.note, at, top + h, sideW, { ...small, weight: 700, align });
       return h;
     };
     const sidesH = Math.max(side(b.sides[0], false), side(b.sides[1], true));
@@ -549,7 +547,7 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
     line(p, b.sides[1].score, mid + dash / 2, top, numW + SCALE, { ...score, color: color(1), align: "left" });
     line(p, "–", mid, top, dash, { ...score, size: score.size * 0.7, leading: 1.1 / 0.7, weight: 400, color: t.color("--muted"), align: "center" });
     let midH = scoreH;
-    if (b.xp) midH += line(p, `${b.xp[0]}  xP  ${b.xp[1]}`, mid, top + midH, inner / 2, { ...small, align: "center" });
+    if (b.xp) midH += line(p, `${b.xp[0]} expected ${b.xp[1]}`, mid, top + midH, inner / 2, { ...small, align: "center" });
     let h = Math.max(sidesH, midH) + t.size("--sp-3");
     h += line(p, b.summary, mid, top + h, inner, { size: t.size("--fs-sm"), weight: 700, color: t.color(b.leader === null ? "--muted" : "--good-text"), align: "center" });
     if (b.chance) {
@@ -559,9 +557,9 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
       chances(p, c, x + pad, top + h, inner, barH);
       h += barH + t.size("--sp-1");
       const words: TextStyle = { ...small, weight: 700, color: t.color("--text") };
-      line(p, `${c.home}% to win`, x + pad, top + h, inner / 3, words);
+      fitted(p, `${b.sides[0].name} ${c.home}%`, x + pad, top + h, inner * 0.38, words);
       if (c.draw > 0) line(p, `Draw ${c.draw}%`, mid, top + h, inner / 3, { ...small, align: "center" });
-      h += line(p, `${c.away}% to win`, x + w - pad, top + h, inner / 3, { ...words, align: "right" });
+      h += fitted(p, `${c.away}% ${b.sides[1].name}`, x + w - pad, top + h, inner * 0.38, { ...words, align: "right" });
     }
     return h;
   };
@@ -583,8 +581,11 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
   const xpW = hasXp ? measure(pen, xpStyle)("00.0") + t.size("--sp-2") : 0;
   const value: TextStyle = { size: t.size("--fs-sm"), weight: 800, color: "", align: "center" };
   const boxW = Math.max(24 * SCALE, ...players.map((p) => measure(pen, value)(p.value) + t.size("--sp-3")));
-  const rowH = 27 * SCALE;
+  const rowH = (players.some((p) => p.note) ? 32 : 27) * SCALE;
   const shirtW = 22 * SCALE;
+  const small: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
+  // Kick-off times go where the points would, so a list of players still to play has no points column.
+  const boxes = players.some((p) => !p.note);
   const one = (p: Pen, c: CardPlayer, left: number, top: number, last: boolean, faint: boolean) => {
     if (!p.draw) return;
     const off = c.state === "off";
@@ -592,17 +593,23 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
     if (c.shirt) shirtAt(p, c.shirt, left, top + (rowH - shirtW) / 2, shirtW, alpha);
     const nameX = left + shirtW + t.size("--sp-2");
     const name: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text"), alpha };
-    fitted(p, c.name, nameX, top + (rowH - name.size * LINE) / 2, colW - shirtW - boxW - xpW - 2 * t.size("--sp-2"), name);
-    const boxX = left + colW - xpW - boxW;
-    const boxH = value.size * 1.4;
-    points(p, c.state ?? "played", boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
-    const solid = c.state === "playing";
-    line(p, c.value, boxX + boxW / 2, top + (rowH - value.size * LINE) / 2, boxW, { ...value, color: t.color(solid ? "--on-color" : off || faint ? "--muted" : "--text") });
+    const nameW = colW - shirtW - (c.note ? 0 : boxW) - xpW - 2 * t.size("--sp-2");
+    const nameY = top + (rowH - (name.size + (c.note ? small.size : 0)) * LINE) / 2;
+    fitted(p, c.name, nameX, nameY, nameW, name);
     if (c.xp) line(p, c.xp, left + colW, top + (rowH - xpStyle.size * LINE) / 2, xpW, xpStyle);
     if (!last) {
       ctx.fillStyle = t.color("--line");
       ctx.fillRect(left, top + rowH - SCALE / 2, colW, SCALE / 2);
     }
+    if (c.note) {
+      fitted(p, c.note, nameX, nameY + name.size * LINE, nameW, { ...small, alpha });
+      return;
+    }
+    const boxX = left + colW - xpW - boxW;
+    const boxH = value.size * 1.4;
+    points(p, c.state ?? "played", boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
+    const solid = c.state === "playing";
+    line(p, c.value, boxX + boxW / 2, top + (rowH - value.size * LINE) / 2, boxW, { ...value, color: t.color(solid ? "--on-color" : off || faint ? "--muted" : "--text") });
   };
   const body = (p: Pen): number => {
     let h = 0;
@@ -611,8 +618,12 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
       const headH = head.size * LINE;
       [x + pad, x + pad + colW + gap].forEach((left, i) => {
         if (b.title && i === 0) line(p, b.title.toUpperCase(), left, y + pad + h, colW - xpW - boxW, head);
+        if (b.sides[i].length === 0) {
+          line(p, b.empty ?? "Nobody yet", left, y + pad + h + headH + t.size("--sp-2"), colW, { size: t.size("--fs-sm"), color: t.color("--muted") });
+          return;
+        }
         // Over the columns they label.
-        line(p, b.predicted ? "xP" : "PTS", left + colW - xpW - boxW / 2, y + pad + h, boxW, { ...head, tracking: b.predicted ? 0 : head.tracking, align: "center" });
+        if (boxes) line(p, b.predicted ? "xP" : "PTS", left + colW - xpW - boxW / 2, y + pad + h, boxW, { ...head, tracking: b.predicted ? 0 : head.tracking, align: "center" });
         if (hasXp) line(p, "xP", left + colW, y + pad + h, xpW, { ...head, tracking: 0, align: "right" });
       });
       h += headH + t.size("--sp-1");
@@ -623,14 +634,20 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
       h += n * rowH;
     };
     grid(b.sides, false);
+    if (b.more?.some(Boolean)) {
+      h += t.size("--sp-2");
+      h += Math.max(...b.more.map((text, i) => (text ? para(p, text, x + pad + i * (colW + gap), y + pad + h, colW, small, 4) : 0)));
+    }
     if (b.bench) {
       h += t.size("--sp-2");
       h += heading(p, "Bench", x + pad, y + pad + h, colW) + t.size("--sp-1");
       grid(b.bench, true);
     }
-    const key = pitchKey(players.map((c) => c.state));
+    const key = pitchKey(players.filter((c) => !c.note).map((c) => c.state));
     // Worth explaining only when there's more than one kind.
-    if (key.length > 1) h += t.size("--sp-2") + stateKey(p, key, x + w / 2, y + pad + h + t.size("--sp-2"));
+    const shown = key.length > 1 ? key : [];
+    const about = b.explain ? "xP: expected points" : undefined;
+    if (shown.length > 0 || about) h += t.size("--sp-2") + stateKey(p, shown, x + w / 2, y + pad + h + t.size("--sp-2"), about);
     return h;
   };
   const h = t.size("--sp-3") + body({ ...pen, draw: false }) + pad;
@@ -653,13 +670,22 @@ function facts(pen: Pen, b: FactsBlock, x: number, y: number, w: number): number
   const inner = w - 2 * pad;
   const label: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted") };
   const text: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text") };
-  const labelW = Math.max(...b.facts.map((f) => measure(pen, label)(f.label))) + t.size("--sp-3");
+  const labelW = Math.max(0, ...b.facts.filter((f) => f.text).map((f) => measure(pen, label)(f.label))) + t.size("--sp-3");
   const body = (p: Pen): number => {
     let h = heading(p, b.title, x + pad, y + t.size("--sp-3"), inner) + t.size("--sp-1");
     for (const f of b.facts) {
       const top = y + t.size("--sp-3") + h;
+      if (f.values) {
+        // A number for each side, under their name in the scoreboard.
+        const big: TextStyle = { size: t.size("--fs-lg"), weight: 800, color: "" };
+        const n = f.values.map(Number);
+        f.values.forEach((v, i) => line(p, v, i === 0 ? x + pad : x + w - pad, top, inner / 4, { ...big, color: t.color(n[i] >= n[1 - i] ? "--text" : "--muted"), align: i === 0 ? "left" : "right" }));
+        line(p, f.label, x + w / 2, top + ((big.size - label.size) * LINE) / 2, inner / 2, { ...label, align: "center" });
+        h += big.size * LINE + t.size("--sp-2");
+        continue;
+      }
       line(p, f.label, x + pad, top, labelW, label);
-      h += Math.max(text.size * LINE, para(p, f.text, x + pad + labelW, top, inner - labelW, text)) + t.size("--sp-1");
+      h += Math.max(text.size * LINE, para(p, f.text ?? "", x + pad + labelW, top, inner - labelW, text)) + t.size("--sp-1");
     }
     return h;
   };
@@ -744,7 +770,7 @@ function battle(pen: Pen, b: BattleBlock, x: number, y: number, w: number): numb
   const body = (p: Pen): number => {
     let h = heading(p, b.title, x + pad, y + t.size("--sp-3"), inner);
     if (b.rows.some((r) => r.expected)) {
-      line(p, "Line: expected (xP)", x + w - pad, y + t.size("--sp-3") + t.size("--sp-1") / 2, inner / 2, { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" });
+      line(p, "Line: expected points", x + w - pad, y + t.size("--sp-3") + t.size("--sp-1") / 2, inner / 2, { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" });
     }
     h += t.size("--sp-1");
     for (const r of b.rows) {
@@ -801,13 +827,21 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
   const pad = t.size("--sp-2");
   const pitchH = rows.length * rowH + 2 * pad;
   if (pen.draw) {
-    ctx.save();
-    roundRect(ctx, x, y, w, pitchH, t.size("--r-lg"));
-    ctx.clip();
-    ctx.fillStyle = t.color("--pitch");
-    ctx.fillRect(x, y, w, pitchH);
-    ctx.fillStyle = t.color("--pitch-stripe");
-    for (let i = 1; i < rows.length; i += 2) ctx.fillRect(x, y + (i * pitchH) / rows.length, w, pitchH / rows.length);
+    const band = pitchH / rows.length;
+    const corner = t.size("--r-lg");
+    // No clipping (see layout): the last stripe has round corners of its own.
+    const grass = (top: number, h: number, token: string) => {
+      roundRect(ctx, x, top, w, h, corner);
+      ctx.fillStyle = t.color(token);
+      ctx.fill();
+    };
+    grass(y, pitchH, "--pitch");
+    for (let i = 1; i < rows.length; i += 2) {
+      const last = i === rows.length - 1;
+      if (last) grass(y + i * band, band, "--pitch-stripe");
+      ctx.fillStyle = t.color("--pitch-stripe");
+      ctx.fillRect(x, y + i * band, w, last ? band / 2 : band);
+    }
     // The markings: halfway line, centre circle, a box at each end.
     ctx.strokeStyle = t.color("--on-brand-line");
     ctx.globalAlpha = 0.6;
@@ -820,15 +854,18 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
     ctx.lineTo(x + w, middle);
     ctx.moveTo(x + w / 2 + 40 * SCALE, middle);
     ctx.arc(x + w / 2, middle, 40 * SCALE, 0, 2 * Math.PI);
-    ctx.rect(x + (w - boxW) / 2, y - SCALE, boxW, boxH);
-    ctx.rect(x + (w - boxW) / 2, y + pitchH - boxH + SCALE, boxW, boxH);
+    for (const [goal, line18] of [[y, y + boxH], [y + pitchH, y + pitchH - boxH]]) {
+      ctx.moveTo(x + (w - boxW) / 2, goal);
+      ctx.lineTo(x + (w - boxW) / 2, line18);
+      ctx.lineTo(x + (w + boxW) / 2, line18);
+      ctx.lineTo(x + (w + boxW) / 2, goal);
+    }
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.restore();
     const team: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--on-color") };
-    const corner = t.size("--sp-3");
-    line(pen, b.names[0], x + corner, y + corner, w / 4, team);
-    line(pen, b.names[1], x + corner, y + pitchH - corner - team.size * LINE, w / 4, team);
+    const inset = t.size("--sp-3");
+    line(pen, b.names[0], x + inset, y + inset, w / 4, team);
+    line(pen, b.names[1], x + inset, y + pitchH - inset - team.size * LINE, w / 4, team);
     rows.forEach((players, i) => {
       const cell = Math.min(w / Math.max(players.length, 1), 84 * SCALE);
       const gap = (w - cell * players.length) / (players.length + 1);
@@ -841,7 +878,7 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
   const key = pitchKey(all.map((p) => p.state));
   const xp = all.some((p) => p.xp);
   if (key.length === 0 && !xp) return pitchH;
-  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), xp ? "Small number: expected (xP)" : undefined);
+  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), xp ? "Small number: expected points" : undefined);
 }
 
 /** A row of swatches saying what each kind of points box means, centred on `mid`. */

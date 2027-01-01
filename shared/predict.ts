@@ -109,6 +109,19 @@ export function expectedPerGame(players: Map<number, Player>, gw: LiveGameweek, 
   };
 }
 
+/**
+ * Expected points while a gameweek is on: the deadline's numbers, with nobody
+ * ruled out since. FPL's form and forecast keep moving after the deadline (games
+ * over 30 days old drop out each day), which cut a whole team's projected score
+ * before any of them had played.
+ */
+export function liveExpected(atDeadline: ExpectedPerGame, now: Map<number, Player>): ExpectedPerGame {
+  return (el) => {
+    const p = now.get(el);
+    return p && isOut(p) ? 0 : atDeadline(el);
+  };
+}
+
 /** Where a player's expected points come from. usual + fitness + minutes + fixture = total, to one decimal place. */
 export interface PointsWhy {
   usual: number;

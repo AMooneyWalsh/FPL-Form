@@ -131,6 +131,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 ### Share pictures redesigned, condensed pitch (1 Jan)
 
 - All share pictures have one look now, and match pictures say different things before, during and after a gameweek (`shared/matchstory.ts`). "Share all" on Live > Matches draws the whole round. Rules in `docs/share-cards.md`; the owner has high standards here, so look at the actual pictures after any change.
+- Owner's QA round, same night: the live win chance now uses the deadline's numbers (bar anyone ruled out since). FPL's form drops games over 30 days old every day, so a team's projection fell 5 points before anyone had kicked off. A match still going on no longer counts in the W-D-L next to it. The away side's bars are blue, as two purples were too close.
 - The on-page pitch is shorter and shows who's playing, played, to play or didn't play.
 
 ### Share: phone size or full data (14 Dec)

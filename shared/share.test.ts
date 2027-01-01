@@ -31,7 +31,7 @@ const versus = (blocks: unknown[]) => blocks.find((b) => (b as VersusBlock).kind
 const board = (blocks: unknown[]) => blocks.find((b) => (b as ScoreboardBlock).kind === "scoreboard") as ScoreboardBlock;
 const squadsOf = (blocks: unknown[]) => blocks.filter((b) => (b as SquadsBlock).kind === "squads") as SquadsBlock[];
 const kinds = (blocks: { kind: string }[]) => blocks.map((b) => b.kind);
-const facts = [1, 2, 3, 4].map((n) => ({ label: `Fact ${n}`, text: "x" }));
+const facts = [1, 2, 3, 4, 5].map((n) => ({ label: `Fact ${n}`, text: "x" }));
 
 describe("match result card (GW5)", () => {
   it("shows both scores and says who won, by how much", () => {
@@ -94,19 +94,31 @@ describe("match result card (GW5)", () => {
     });
     const card = matchCard({ ...m, home: half(m.home!), away: half(m.away!) }, 5, "live", names, { facts, chance: { home: 0.6, draw: 0.1, away: 0.3 } });
     expect(card.tag).toEqual({ text: "Live", tone: "live" });
-    expect(board(card.blocks).summary).toMatch(/ leads by /);
-    expect(board(card.blocks).sides[0].note).toBe("2 to play");
+    const [lead, back] = (m.home!.score > m.away!.score ? [m.homeEntry, m.awayEntry] : [m.awayEntry, m.homeEntry]).map((e) => names.managers.get(e));
+    expect(board(card.blocks).summary).toBe(m.home!.score > m.away!.score ? `${lead} leads by ${m.home!.score - m.away!.score}` : `${lead} leads, but ${back} is favourite`);
+    expect(board(card.blocks).sides[0].note).toBe("1 playing, 2 to play");
     expect(board(card.blocks).chance).toEqual({ home: 60, draw: 10, away: 30 });
-    const [left, done] = squadsOf(card.blocks);
-    expect([left.title, done.title]).toEqual(["Still to come", "Done"]);
-    expect(left.sides[0].map((p) => p.state)).toEqual(["playing", "waiting", "waiting"]);
-    expect(left.sides[0][1].value).toBe("–");
+    const [on, left, done] = squadsOf(card.blocks);
+    expect([on.title, left.title, done.title]).toEqual(["On now", "Still to play", "Done"]);
+    expect(on.sides[0].map((p) => p.state)).toEqual(["playing"]);
+    expect(left.sides[0]).toHaveLength(2);
     expect(card.caption).toMatch(/^Gameweek 5, live: .*Still to play: /);
   });
 
-  it("keeps three facts for a phone and all of them when full", () => {
+  it("names everyone still to play: the next five with kick-off times, then the rest", () => {
+    const m = matches[0];
+    const wait = (s: LiveSquad): LiveSquad => ({ ...s, toPlay: 11, players: s.players.map((p) => ({ ...p, status: "to-play", points: 0 })) });
+    const card = matchCard({ ...m, home: wait(m.home!), away: wait(m.away!) }, 5, "live", names, { nextGame: (p) => ({ at: `2026-09-19T${30 - p.slot}`, text: "Sat 15:00 v CHE" }) });
+    const [left] = squadsOf(card.blocks);
+    const all = m.home!.players.filter((p) => p.counts).sort((a, b) => b.slot - a.slot).map((p) => names.players.get(p.element)!);
+    expect(left.sides[0].map((p) => p.name)).toEqual(all.slice(0, 5));
+    expect(left.sides[0][0].note).toBe("Sat 15:00 v CHE");
+    for (const name of all.slice(5)) expect(left.more![0]).toContain(name);
+  });
+
+  it("keeps four facts for a phone and all of them when full", () => {
     const count = (view: "phone" | "full") => (matchCard(matches[0], 5, "final", names, { view, facts }).blocks.find((b) => b.kind === "facts") as FactsBlock).facts.length;
-    expect([count("phone"), count("full")]).toEqual([3, 4]);
+    expect([count("phone"), count("full")]).toEqual([4, 5]);
     expect(kinds(matchCard(matches[0], 5, "final", names).blocks)).not.toContain("facts");
   });
 
