@@ -4,13 +4,17 @@ import type { ShareCard, ShareNames } from "../../shared/share";
 import type { LeagueData } from "./data";
 import { shareImage } from "./share";
 
-/** The names a share card needs, from the league data. */
+/** A club's shirt, served from our own address so it can be drawn on a picture. */
+export const shirtUrl = (code: number, keeper: boolean) => `/api/shirt/${code}${keeper ? "_1" : ""}`;
+
+/** The names and shirts a share card needs, from the league data. */
 export function shareNames(data: LeagueData): ShareNames {
   return {
     league: data.league.league.name,
     managers: data.labels,
     teams: new Map([...data.entries].map(([id, e]) => [id, e.entry_name])),
     players: new Map([...data.players].map(([id, p]) => [id, p.name])),
+    looks: new Map([...data.players].map(([id, p]) => [id, { src: shirtUrl(p.teamCode, p.position === "GKP"), club: p.team, position: p.position }])),
   };
 }
 
@@ -23,12 +27,18 @@ export function shareNames(data: LeagueData): ShareNames {
 export function ShareButton({
   card,
   full,
+  pitch,
+  pitchFirst,
   what,
   label = "Share",
 }: {
   card: () => ShareCard;
   /** The same thing with nothing left out (every row and column, often a wide picture). Offered next to the phone-sized one. */
   full?: () => ShareCard;
+  /** A match drawn as both teams on a pitch. */
+  pitch?: () => ShareCard;
+  /** Asked on tap: true to start on the pitch, because that's what they're looking at. */
+  pitchFirst?: () => boolean;
   what: string;
   label?: string;
 }) {
@@ -52,7 +62,7 @@ export function ShareButton({
         {label}
       </button>
       {/* Drawn on the page itself, so it covers the sticky tabs rather than sitting under them. */}
-      {shown && createPortal(<ShareSheet card={card} full={full} onClose={close} />, document.body)}
+      {shown && createPortal(<ShareSheet card={card} full={full} pitch={pitch} pitchFirst={pitchFirst} onClose={close} />, document.body)}
     </>
   );
 }
@@ -79,23 +89,44 @@ type Picture = { status: "drawing" } | { status: "error" } | { status: "ready"; 
  * files) and Save image. Drawing happens first so that Share runs straight
  * from its own tap, which iPhones insist on.
  */
-type Size = "phone" | "full";
+type Size = "phone" | "full" | "pitch";
+const SIZES: [Size, string][] = [
+  ["phone", "Phone size"],
+  ["full", "Full data"],
+  ["pitch", "Pitch"],
+];
 const SIZE_KEY = "share-size";
 
 /** Which size the last picture was, so someone who always wants the full data gets it first. */
 function savedSize(): Size {
   try {
-    return localStorage.getItem(SIZE_KEY) === "full" ? "full" : "phone";
+    const saved = localStorage.getItem(SIZE_KEY);
+    return SIZES.find(([s]) => s === saved)?.[0] ?? "phone";
   } catch {
     return "phone";
   }
 }
 
-function ShareSheet({ card: phone, full, onClose }: { card: () => ShareCard; full?: () => ShareCard; onClose: () => void }) {
-  const [size, setSize] = useState<Size>(() => (full ? savedSize() : "phone"));
+function ShareSheet({
+  card: phone,
+  full,
+  pitch,
+  pitchFirst,
+  onClose,
+}: {
+  card: () => ShareCard;
+  full?: () => ShareCard;
+  pitch?: () => ShareCard;
+  pitchFirst?: () => boolean;
+  onClose: () => void;
+}) {
   // Kept from the moment of the tap, so a live page updating underneath doesn't redraw the picture.
-  const [make] = useState(() => ({ phone, full }));
-  const card = useMemo(() => (size === "full" && make.full ? make.full() : make.phone()), [size, make]);
+  const [make] = useState(() => ({ phone, full, pitch }));
+  const [size, setSize] = useState<Size>(() => {
+    const first = pitch && pitchFirst?.() ? "pitch" : savedSize();
+    return make[first] ? first : "phone";
+  });
+  const card = useMemo(() => (make[size] ?? make.phone)(), [size, make]);
   const pickSize = (s: Size) => {
     setSize(s);
     try {
@@ -155,21 +186,16 @@ function ShareSheet({ card: phone, full, onClose }: { card: () => ShareCard; ful
             Close
           </button>
         </div>
-        {full && (
+        {(make.full || make.pitch) && (
           <div className="chips share-size" role="radiogroup" aria-label="Picture size">
-            {(
-              [
-                ["phone", "Phone size"],
-                ["full", "Full data"],
-              ] as const
-            ).map(([s, text]) => (
+            {SIZES.filter(([s]) => make[s]).map(([s, text]) => (
               <button key={s} type="button" role="radio" aria-checked={size === s} className={size === s ? "chip-btn active" : "chip-btn"} onClick={() => pickSize(s)}>
                 {text}
               </button>
             ))}
           </div>
         )}
-        {full && size === "full" && <p className="hint share-size-hint">Everything, nothing cut. Bigger, so zoom in to read it on a phone.</p>}
+        {size === "full" && <p className="hint share-size-hint">Everything, nothing cut. Bigger, so zoom in to read it on a phone.</p>}
         <div className="share-preview">
           {picture.status === "drawing" && <p className="hint">Drawing the picture…</p>}
           {picture.status === "error" && <p className="notice error">Couldn't draw the picture on this browser.</p>}

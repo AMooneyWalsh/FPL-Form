@@ -2,6 +2,8 @@
 // site's own look: the purple band, cards, colours by meaning. See docs/share-cards.md.
 
 import {
+  PITCH_LABELS,
+  pitchKey,
   trimToWidth,
   wrapToWidth,
   type FormBlock,
@@ -21,30 +23,72 @@ import {
   type BoardsBlock,
   type ColumnsBlock,
   type PillsBlock,
+  type PitchBlock,
+  type CardPlayer,
+  type BattleBlock,
+  type FactsBlock,
+  type ScoresBlock,
+  type PlayerShirt,
+  type ScoreboardBlock,
+  type ScoreboardSide,
+  type SquadsBlock,
+  type PitchState,
   type TableCell,
   type VersusBlock,
   type VersusSide,
 } from "../../shared/share";
 
 /**
- * Pictures are drawn as if the site were a 360px-wide phone at three times the
- * pixels, so every size, space and corner token keeps its proportions.
+ * Pictures are drawn as if the site were 432px wide at two and a half times the
+ * pixels, so every size, space and corner token keeps its proportions. Wider
+ * than a phone on purpose: at 360 the type came out huge and names were cut.
  */
-const SCALE = 3;
-export const SHARE_WIDTH = 360 * SCALE;
-/** At least square. Keep cards under 1350 tall (4:5) so chat apps show them whole. */
-const MIN_HEIGHT = SHARE_WIDTH;
+const SCALE = 2.5;
+export const SHARE_WIDTH = 432 * SCALE;
 const SITE = "draftyinhere.com";
 
 /** Draws the card and returns it as a PNG. */
-export function shareImage(card: ShareCard): Promise<Blob> {
+export async function shareImage(card: ShareCard): Promise<Blob> {
+  await loadShirts(card);
   const canvas = drawShareCard(card);
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't draw the picture."))), "image/png"),
   );
 }
 
-/** Draws the card on a new canvas, SHARE_WIDTH wide (twice that if `wide`) and as tall as it needs (at least square unless wide). */
+/** Every shirt a block needs. */
+function shirtsIn(b: ShareBlock): (PlayerShirt | undefined)[] {
+  if (b.kind === "pitch") return b.sides.flat(2).map((p) => p.shirt);
+  if (b.kind === "squads") return [...b.sides, ...(b.bench ?? [])].flat().map((p) => p.shirt);
+  if (b.kind === "versus") return b.sides.flatMap((s) => s.rows.map((r) => r.shirt));
+  if (b.kind === "lines") return b.rows.map((r) => r.shirt);
+  return b.kind === "columns" ? b.columns.flat().flatMap(shirtsIn) : [];
+}
+
+/** Shirt pictures by address, loaded before drawing. One that won't load is left out and its club's letters are drawn instead. */
+const shirts = new Map<string, HTMLImageElement>();
+
+function loadShirts(card: ShareCard): Promise<unknown> {
+  const wanted = card.blocks.flatMap(shirtsIn).flatMap((x) => (x ? [x.src] : []));
+  return Promise.all(
+    [...new Set(wanted)]
+      .filter((src) => !shirts.has(src))
+      .map(
+        (src) =>
+          new Promise<void>((done) => {
+            const img = new Image();
+            // Don't keep someone waiting for one slow shirt.
+            const timer = window.setTimeout(done, 6000);
+            const finish = () => (window.clearTimeout(timer), done());
+            img.onload = () => (shirts.set(src, img), finish());
+            img.onerror = finish;
+            img.src = src;
+          }),
+      ),
+  );
+}
+
+/** Draws the card on a new canvas, SHARE_WIDTH wide (twice that if `wide`) and as tall as it needs. */
 export function drawShareCard(card: ShareCard): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = cardWidth(card);
@@ -52,7 +96,7 @@ export function drawShareCard(card: ShareCard): HTMLCanvasElement {
   if (!ctx) throw new Error("This browser can't draw pictures.");
   const t = pageTheme();
   // Measure first, then size the canvas (which clears it) and draw for real.
-  const height = Math.max(card.wide ? 0 : MIN_HEIGHT, layout({ ctx, t, draw: false }, card, 0));
+  const height = Math.ceil(layout({ ctx, t, draw: false }, card, 0));
   canvas.height = height;
   layout({ ctx, t, draw: true }, card, height);
   return canvas;
@@ -220,33 +264,108 @@ function layout(pen: Pen, c: ShareCard, height: number): number {
   if (pen.draw) {
     ctx.fillStyle = t.color("--brand");
     ctx.fillRect(0, 0, width, bandH);
+    markings(pen, width, bandH);
     band(pen, c, gutter, inner);
+    // A thin line of colour under it, on every picture.
+    const edge = ctx.createLinearGradient(0, 0, width, 0);
+    edge.addColorStop(0, t.color("--good"));
+    edge.addColorStop(1, t.color("--mine-edge"));
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, bandH - 3 * SCALE, width, 3 * SCALE);
   }
 
-  let y = bandH + t.size("--sp-4");
+  let y = bandH + t.size("--sp-3");
   for (const b of c.blocks) y += block(pen, b, gutter, y, inner) + t.size("--sp-3");
 
-  // One quiet line at the bottom: where it came from.
-  const foot: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" };
-  const footH = foot.size * LINE + 2 * t.size("--sp-3");
-  if (pen.draw) line(pen, SITE, width / 2, height - footH + t.size("--sp-3"), inner, foot);
-  return y - t.size("--sp-3") + footH;
+  // The bottom line: where it came from, and when, as live numbers go out of date.
+  const site: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--text") };
+  const when: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" };
+  const footH = site.size * LINE + t.size("--sp-3");
+  if (pen.draw) {
+    const top = height - footH;
+    line(pen, SITE, gutter, top, inner, site);
+    line(pen, stamp(), width - gutter, top + (site.size - when.size) * (LINE / 2), inner, when);
+  }
+  return y + footH;
 }
 
-/** The band's contents. Returns its height. */
+/** "Fri 1 Jan, 20:31" */
+function stamp(): string {
+  const now = new Date();
+  const day = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+  return `${day}, ${now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** Faint pitch lines at the right of the band: the centre circle and halfway line. */
+function markings(pen: Pen, width: number, height: number) {
+  const { ctx, t } = pen;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.clip();
+  ctx.strokeStyle = t.color("--on-brand-subtle");
+  ctx.lineWidth = 2 * SCALE;
+  const x = width - 84 * SCALE;
+  for (const r of [26, 62]) {
+    ctx.beginPath();
+    ctx.arc(x, height / 2, r * SCALE, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(x, 0);
+  ctx.lineTo(x, height);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The site's mark (app/public/favicon.svg), for the band: a white D and a green ball. */
+function mark(pen: Pen, x: number, y: number, size: number) {
+  const { ctx, t } = pen;
+  if (!pen.draw) return;
+  const k = size / 40;
+  ctx.save();
+  ctx.translate(x - 16 * k, y - 12 * k);
+  ctx.scale(k, k);
+  ctx.strokeStyle = t.color("--brand-text");
+  ctx.lineWidth = 6;
+  ctx.lineJoin = "round";
+  ctx.stroke(new Path2D("M19 15h13c10.5 0 17 6.6 17 17s-6.5 17-17 17H19z"));
+  ctx.beginPath();
+  ctx.arc(47, 47, 7, 0, 2 * Math.PI);
+  ctx.fillStyle = t.color("--good");
+  ctx.fill();
+  ctx.strokeStyle = t.color("--brand");
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The band's contents: the mark, then league and title next to it, and the tag at the right. Returns its height. */
 function band(pen: Pen, c: ShareCard, x: number, w: number): number {
   const { t } = pen;
   const onBrand = t.color("--brand-text");
-  let y = t.size("--sp-4");
+  const top = t.size("--sp-3");
+  const logo = 34 * SCALE;
+  const left = x + logo + t.size("--sp-2");
+  const room = w - (left - x);
   const tag = c.tag ? pill({ ...pen, draw: false }, c.tag, 0, 0, "right") : null;
-  const kicker: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: onBrand, alpha: 0.75, tracking: 0.08 };
-  const rowH = Math.max(kicker.size * LINE, tag?.h ?? 0);
-  line(pen, c.kicker.toUpperCase(), x, y + (rowH - kicker.size * LINE) / 2, w - (tag ? tag.w + t.size("--sp-3") : 0), kicker);
-  if (c.tag) pill(pen, c.tag, x + w, y, "right", true);
-  y += rowH + t.size("--sp-2");
-  y += line(pen, c.title, x, y, w, { size: t.size("--fs-xxl"), weight: 800, color: onBrand });
-  if (c.subtitle) y += line(pen, c.subtitle, x, y, w, { size: t.size("--fs-md"), color: onBrand, alpha: 0.8 });
-  return y + t.size("--sp-4");
+  const beside = room - (tag ? tag.w + t.size("--sp-3") : 0);
+  let y = top;
+  y += line(pen, c.kicker.toUpperCase(), left, y, beside, { size: t.size("--fs-xs"), weight: 700, color: onBrand, alpha: 0.8, tracking: 0.08 });
+  y += fitted(pen, c.title, left, y, beside, { size: t.size("--fs-xl"), weight: 800, color: onBrand, leading: 1.2 }, 0.65);
+  mark(pen, x, top + (y - top - logo) / 2, logo);
+  if (c.tag) pill(pen, c.tag, x + w, top + (y - top - (tag?.h ?? 0)) / 2, "right", true);
+  if (c.subtitle) y += line(pen, c.subtitle, left, y, room, { size: t.size("--fs-sm"), color: onBrand, alpha: 0.8 });
+  return y + t.size("--sp-3") + 3 * SCALE;
+}
+
+/** One line that gets smaller before it's cut, down to `least` of its size. Takes the same height either way. */
+function fitted(pen: Pen, text: string, x: number, y: number, w: number, s: TextStyle, least = 0.78): number {
+  const leading = s.leading ?? LINE;
+  const wide = measure(pen, s)(text);
+  const size = wide > w ? Math.max(s.size * least, (s.size * w * 0.99) / wide) : s.size;
+  line(pen, text, x, y + ((s.size - size) * leading) / 2, w, { ...s, size });
+  return s.size * leading;
 }
 
 function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number {
@@ -275,6 +394,18 @@ function block(pen: Pen, b: ShareBlock, x: number, y: number, w: number): number
       return pills(pen, b, x, y, w);
     case "columns":
       return columns(pen, b, x, y, w);
+    case "scoreboard":
+      return scoreboard(pen, b, x, y, w);
+    case "squads":
+      return squads(pen, b, x, y, w);
+    case "facts":
+      return facts(pen, b, x, y, w);
+    case "scores":
+      return scores(pen, b, x, y, w);
+    case "battle":
+      return battle(pen, b, x, y, w);
+    case "pitch":
+      return pitch(pen, b, x, y, w);
   }
 }
 
@@ -288,9 +419,8 @@ function versus(pen: Pen, b: VersusBlock, x: number, y: number, w: number): numb
   const panelW = (w - gap) / 2;
   const innerW = panelW - 2 * pad;
   const measureOnly = { ...pen, draw: false };
-  // The one hero number: bigger than anything on the site, it's what the picture is for.
   // Shrinks (the same on both sides) when one is too wide for its panel, e.g. a decimal.
-  const hero = t.size("--fs-xxl") * 1.75;
+  const hero = t.size("--fs-xxl") * 1.15;
   const widest = Math.max(...b.sides.map((s) => measure(pen, { size: hero, weight: 800, color: "" })(s.big ?? "")));
   const bigSize = widest > innerW ? Math.floor((hero * innerW * 0.98) / widest) : hero;
   const headH = Math.max(...b.sides.map((s) => sideHead(measureOnly, s, 0, 0, innerW, bigSize)));
@@ -310,7 +440,7 @@ function versus(pen: Pen, b: VersusBlock, x: number, y: number, w: number): numb
 function sideHead(pen: Pen, s: VersusSide, x: number, y: number, w: number, bigSize: number): number {
   const { t } = pen;
   const mid = x + w / 2;
-  let h = line(pen, s.name, mid, y, w, { size: t.size("--fs-xl"), weight: 700, color: t.color("--text"), align: "center" });
+  let h = line(pen, s.name, mid, y, w, { size: t.size("--fs-lg"), weight: 700, color: t.color("--text"), align: "center" });
   if (s.detail) h += line(pen, s.detail, mid, y + h, w, { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" });
   if (s.big !== undefined) {
     const color = s.highlight ? t.color("--good-text") : t.color("--text");
@@ -338,11 +468,11 @@ function sideRows(pen: Pen, s: VersusSide, x: number, y: number, w: number): num
   return s.rows.reduce((h, r) => h + row(pen, r, x, y + h, w), top);
 }
 
-/** A name on the left and a number on the right. */
+/** A name on the left (after a shirt, for players) and a number on the right. */
 function row(pen: Pen, r: ShareRow, x: number, y: number, w: number): number {
   const { t } = pen;
   const size = t.size("--fs-md");
-  const h = size * 1.5;
+  const h = size * (r.shirt ? 1.9 : 1.5);
   const pad = (h - size * LINE) / 2;
   const valueStyle: TextStyle = {
     size,
@@ -352,11 +482,423 @@ function row(pen: Pen, r: ShareRow, x: number, y: number, w: number): number {
   };
   const valueW = r.value ? measure(pen, valueStyle)(r.value) + t.size("--sp-2") : 0;
   if (r.mine) mineBar(pen, x, y, w, h);
-  // A neutral row with no number is a small heading ("Bench"), so it's quieter.
+  let left = x;
+  if (r.shirt) {
+    const shirtW = 22 * SCALE;
+    shirtAt(pen, r.shirt, x, y + (h - shirtW) / 2, shirtW);
+    left += shirtW + t.size("--sp-2");
+  }
+  // A neutral row with no number is a small heading, so it's quieter.
   const quiet = r.tone === "neutral" && !r.value;
-  line(pen, r.label, x, y + pad, w - valueW, r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color(quiet ? "--muted" : "--text") });
+  const label: TextStyle = r.mine ? { size, weight: 700, color: t.color("--mine-text") } : { size, color: t.color(quiet ? "--muted" : "--text") };
+  const room = w - valueW - (left - x);
+  fitted(pen, r.label, left, y + pad, room, label);
+  if (r.detail) {
+    const from = measure(pen, label)(r.label) + t.size("--sp-2");
+    const small: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted") };
+    if (room - from > small.size * 2) line(pen, r.detail, left + from, y + (h - small.size * LINE) / 2, room - from, small);
+  }
   if (r.value) line(pen, r.value, x + w, y + pad, w, valueStyle);
   return h;
+}
+
+/** A club shirt, or the club's letters if the picture didn't load. */
+function shirtAt(pen: Pen, shirt: PlayerShirt, x: number, y: number, size: number, alpha = 1, color = "--muted") {
+  if (!pen.draw) return;
+  const img = shirts.get(shirt.src);
+  if (!img) {
+    line(pen, shirt.club, x + size / 2, y + size / 2 - pen.t.size("--fs-xs") * (LINE / 2), size * 1.3, { size: pen.t.size("--fs-xs"), weight: 700, color: pen.t.color(color), align: "center", alpha });
+    return;
+  }
+  pen.ctx.globalAlpha = alpha;
+  pen.ctx.drawImage(img, x, y, size, size);
+  pen.ctx.globalAlpha = 1;
+}
+
+/** The top of every match picture: a side each way, the score between them, then the chances as a bar. */
+function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const body = (p: Pen): number => {
+    const score: TextStyle = { size: t.size("--fs-xxl") * 1.15, weight: 800, color: "", leading: 1.1 };
+    const dash = t.size("--sp-5");
+    // Decimals take more room, so the whole score shrinks to leave the names theirs.
+    const most = inner * 0.42;
+    const wide = () => b.sides.map((s) => measure(p, score)(s.score));
+    const total = wide()[0] + wide()[1] + dash;
+    if (total > most) score.size *= most / total;
+    // The same width each way, so the dash sits in the middle of the picture.
+    const numW = Math.max(...wide());
+    const mid = x + w / 2;
+    const sideW = inner / 2 - numW - dash / 2 - t.size("--sp-3");
+    const small: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
+    const top = y + pad;
+    const side = (s: ScoreboardSide, right: boolean) => {
+      const at = right ? x + w - pad : x + pad;
+      const align: CanvasTextAlign = right ? "right" : "left";
+      let h = fitted(p, s.name, at, top, sideW, { size: t.size("--fs-lg"), weight: 700, color: t.color("--text"), align });
+      if (s.team) h += fitted(p, s.team, at, top + h, sideW, { ...small, align });
+      if (s.record) h += line(p, s.record, at, top + h, sideW, { ...small, align });
+      if (s.note) h += line(p, s.note, at, top + h, sideW, { ...small, weight: 700, align });
+      return h;
+    };
+    const sidesH = Math.max(side(b.sides[0], false), side(b.sides[1], true));
+    const color = (i: 0 | 1) => t.color(b.leader === null || b.leader === i ? "--text" : "--muted");
+    const scoreH = line(p, b.sides[0].score, mid - dash / 2, top, numW + SCALE, { ...score, color: color(0), align: "right" });
+    line(p, b.sides[1].score, mid + dash / 2, top, numW + SCALE, { ...score, color: color(1), align: "left" });
+    line(p, "–", mid, top, dash, { ...score, size: score.size * 0.7, leading: 1.1 / 0.7, weight: 400, color: t.color("--muted"), align: "center" });
+    let midH = scoreH;
+    if (b.xp) midH += line(p, `${b.xp[0]}  xP  ${b.xp[1]}`, mid, top + midH, inner / 2, { ...small, align: "center" });
+    let h = Math.max(sidesH, midH) + t.size("--sp-3");
+    h += line(p, b.summary, mid, top + h, inner, { size: t.size("--fs-sm"), weight: 700, color: t.color(b.leader === null ? "--muted" : "--good-text"), align: "center" });
+    if (b.chance) {
+      const c = b.chance;
+      h += t.size("--sp-2");
+      const barH = 6 * SCALE;
+      chances(p, c, x + pad, top + h, inner, barH);
+      h += barH + t.size("--sp-1");
+      const words: TextStyle = { ...small, weight: 700, color: t.color("--text") };
+      line(p, `${c.home}% to win`, x + pad, top + h, inner / 3, words);
+      if (c.draw > 0) line(p, `Draw ${c.draw}%`, mid, top + h, inner / 3, { ...small, align: "center" });
+      h += line(p, `${c.away}% to win`, x + w - pad, top + h, inner / 3, { ...words, align: "right" });
+    }
+    return h;
+  };
+  const h = pad + body({ ...pen, draw: false }) + t.size("--sp-3");
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/** Both sides' players in two columns: shirt, name, points, expected points. */
+function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): number {
+  const { t, ctx } = pen;
+  const pad = t.size("--sp-4");
+  const gap = t.size("--sp-5");
+  const colW = (w - 2 * pad - gap) / 2;
+  const players = [...b.sides, ...(b.bench ?? [])].flat();
+  const hasXp = players.some((p) => p.xp);
+  const xpStyle: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" };
+  const xpW = hasXp ? measure(pen, xpStyle)("00.0") + t.size("--sp-2") : 0;
+  const value: TextStyle = { size: t.size("--fs-sm"), weight: 800, color: "", align: "center" };
+  const boxW = Math.max(24 * SCALE, ...players.map((p) => measure(pen, value)(p.value) + t.size("--sp-3")));
+  const rowH = 27 * SCALE;
+  const shirtW = 22 * SCALE;
+  const one = (p: Pen, c: CardPlayer, left: number, top: number, last: boolean, faint: boolean) => {
+    if (!p.draw) return;
+    const off = c.state === "off";
+    const alpha = faint || off ? 0.55 : 1;
+    if (c.shirt) shirtAt(p, c.shirt, left, top + (rowH - shirtW) / 2, shirtW, alpha);
+    const nameX = left + shirtW + t.size("--sp-2");
+    const name: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text"), alpha };
+    fitted(p, c.name, nameX, top + (rowH - name.size * LINE) / 2, colW - shirtW - boxW - xpW - 2 * t.size("--sp-2"), name);
+    const boxX = left + colW - xpW - boxW;
+    const boxH = value.size * 1.4;
+    points(p, c.state ?? "played", boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
+    const solid = c.state === "playing";
+    line(p, c.value, boxX + boxW / 2, top + (rowH - value.size * LINE) / 2, boxW, { ...value, color: t.color(solid ? "--on-color" : off || faint ? "--muted" : "--text") });
+    if (c.xp) line(p, c.xp, left + colW, top + (rowH - xpStyle.size * LINE) / 2, xpW, xpStyle);
+    if (!last) {
+      ctx.fillStyle = t.color("--line");
+      ctx.fillRect(left, top + rowH - SCALE / 2, colW, SCALE / 2);
+    }
+  };
+  const body = (p: Pen): number => {
+    let h = 0;
+    {
+      const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
+      const headH = head.size * LINE;
+      [x + pad, x + pad + colW + gap].forEach((left, i) => {
+        if (b.title && i === 0) line(p, b.title.toUpperCase(), left, y + pad + h, colW - xpW - boxW, head);
+        // Over the columns they label.
+        line(p, b.predicted ? "xP" : "PTS", left + colW - xpW - boxW / 2, y + pad + h, boxW, { ...head, tracking: b.predicted ? 0 : head.tracking, align: "center" });
+        if (hasXp) line(p, "xP", left + colW, y + pad + h, xpW, { ...head, tracking: 0, align: "right" });
+      });
+      h += headH + t.size("--sp-1");
+    }
+    const grid = (pair: [CardPlayer[], CardPlayer[]], faint: boolean) => {
+      const n = Math.max(pair[0].length, pair[1].length);
+      pair.forEach((list, i) => list.forEach((c, j) => one(p, c, x + pad + i * (colW + gap), y + pad + h + j * rowH, j === list.length - 1, faint)));
+      h += n * rowH;
+    };
+    grid(b.sides, false);
+    if (b.bench) {
+      h += t.size("--sp-2");
+      h += heading(p, "Bench", x + pad, y + pad + h, colW) + t.size("--sp-1");
+      grid(b.bench, true);
+    }
+    const key = pitchKey(players.map((c) => c.state));
+    // Worth explaining only when there's more than one kind.
+    if (key.length > 1) h += t.size("--sp-2") + stateKey(p, key, x + w / 2, y + pad + h + t.size("--sp-2"));
+    return h;
+  };
+  const h = t.size("--sp-3") + body({ ...pen, draw: false }) + pad;
+  card(pen, x, y, w, h);
+  // body() starts a full pad down; the top needs a little less.
+  const shift = pad - t.size("--sp-3");
+  if (pen.draw) {
+    ctx.save();
+    ctx.translate(0, -shift);
+    body(pen);
+    ctx.restore();
+  }
+  return h;
+}
+
+/** Short lines with what each is about in front, in two columns. */
+function facts(pen: Pen, b: FactsBlock, x: number, y: number, w: number): number {
+  const { t } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const label: TextStyle = { size: t.size("--fs-sm"), color: t.color("--muted") };
+  const text: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text") };
+  const labelW = Math.max(...b.facts.map((f) => measure(pen, label)(f.label))) + t.size("--sp-3");
+  const body = (p: Pen): number => {
+    let h = heading(p, b.title, x + pad, y + t.size("--sp-3"), inner) + t.size("--sp-1");
+    for (const f of b.facts) {
+      const top = y + t.size("--sp-3") + h;
+      line(p, f.label, x + pad, top, labelW, label);
+      h += Math.max(text.size * LINE, para(p, f.text, x + pad + labelW, top, inner - labelW, text)) + t.size("--sp-1");
+    }
+    return h;
+  };
+  const h = t.size("--sp-3") + body({ ...pen, draw: false }) + t.size("--sp-2");
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/** Every match of a gameweek: names out to the sides, the score between them, a thin bar of the chances under it. */
+function scores(pen: Pen, b: ScoresBlock, x: number, y: number, w: number): number {
+  const { t, ctx } = pen;
+  const pad = t.size("--sp-4");
+  const mid = x + w / 2;
+  const name: TextStyle = { size: t.size("--fs-md"), weight: 600, color: "" };
+  const score: TextStyle = { size: t.size("--fs-lg"), weight: 800, color: "" };
+  const note: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
+  const numW = Math.max(...b.rows.flatMap((r) => r.scores.map((s) => measure(pen, score)(s))));
+  const dash = t.size("--sp-4");
+  const sideW = w / 2 - pad - numW - dash / 2 - t.size("--sp-3");
+  const notes = b.rows.some((r) => r.notes);
+  const bars = b.rows.some((r) => r.chance);
+  const inRow = t.size("--sp-2");
+  const rowH = 2 * inRow + score.size * LINE + (notes ? note.size * LINE : 0) + (bars ? 4 * SCALE + t.size("--sp-1") : 0);
+  const h = b.rows.length * rowH + 2 * t.size("--sp-1");
+  card(pen, x, y, w, h);
+  if (!pen.draw) return h;
+  b.rows.forEach((r, n) => {
+    const top = y + t.size("--sp-1") + n * rowH;
+    if (r.mine) box(pen, x + t.size("--sp-1"), top + SCALE, w - 2 * t.size("--sp-1"), rowH - 2 * SCALE, { fill: t.color("--mine"), radius: t.size("--r-md") });
+    else if (n > 0 && !b.rows[n - 1].mine) {
+      ctx.fillStyle = t.color("--line");
+      ctx.fillRect(x + pad, top, w - 2 * pad, SCALE / 2);
+    }
+    let at = top + inRow;
+    const color = (i: 0 | 1) => t.color(r.leader === null || r.leader === i ? "--text" : "--muted");
+    const nameY = at + ((score.size - name.size) * LINE) / 2;
+    ([0, 1] as const).forEach((i) => {
+      const align: CanvasTextAlign = i === 0 ? "left" : "right";
+      const edge = i === 0 ? x + pad : x + w - pad;
+      fitted(pen, r.names[i], edge, nameY, sideW, { ...name, weight: r.leader === i ? 700 : 600, color: color(i), align });
+      line(pen, r.scores[i], i === 0 ? mid - dash / 2 : mid + dash / 2, at, numW + SCALE, { ...score, color: color(i), align: i === 0 ? "right" : "left" });
+      if (r.notes) line(pen, r.notes[i], edge, at + score.size * LINE, sideW + numW, { ...note, align });
+    });
+    line(pen, "–", mid, at, dash, { ...score, weight: 400, color: t.color("--muted"), align: "center" });
+    at += score.size * LINE + (notes ? note.size * LINE : 0) + t.size("--sp-1");
+    if (r.chance) chances(pen, r.chance, x + pad, at, w - 2 * pad, 4 * SCALE);
+  });
+  return h;
+}
+
+/** The chances as one bar in three parts. */
+function chances(pen: Pen, c: { home: number; draw: number; away: number }, x: number, y: number, w: number, h: number) {
+  const { ctx, t } = pen;
+  if (!pen.draw) return;
+  const gap = 2 * SCALE;
+  const parts = ([[c.home, "--side-home"], [c.draw, "--line"], [c.away, "--side-away"]] as [number, string][]).filter(([n]) => n > 0);
+  const room = w - gap * (parts.length - 1);
+  const all = parts.reduce((n, [v]) => n + v, 0);
+  let left = x;
+  for (const [v, token] of parts) {
+    const partW = (room * v) / all;
+    roundRect(ctx, left, y, partW, h, h / 2);
+    ctx.fillStyle = t.color(token);
+    ctx.fill();
+    left += partW + gap;
+  }
+}
+
+/** Position by position: a bar out from the middle each way, with the winner's number bold and a mark at what was expected. */
+function battle(pen: Pen, b: BattleBlock, x: number, y: number, w: number): number {
+  const { t, ctx } = pen;
+  const pad = t.size("--sp-4");
+  const inner = w - 2 * pad;
+  const rowH = 23 * SCALE;
+  const most = Math.max(1, ...b.rows.flatMap((r) => [...r.values, ...(r.expected ?? [])]));
+  const number: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: "" };
+  const numW = Math.max(...b.rows.flatMap((r) => r.values.map((v) => measure(pen, number)(v.toFixed(b.decimals))))) + t.size("--sp-2");
+  const labelW = 74 * SCALE;
+  const barW = (inner - labelW) / 2 - numW;
+  const mid = x + w / 2;
+  const body = (p: Pen): number => {
+    let h = heading(p, b.title, x + pad, y + t.size("--sp-3"), inner);
+    if (b.rows.some((r) => r.expected)) {
+      line(p, "Line: expected (xP)", x + w - pad, y + t.size("--sp-3") + t.size("--sp-1") / 2, inner / 2, { size: t.size("--fs-xs"), color: t.color("--muted"), align: "right" });
+    }
+    h += t.size("--sp-1");
+    for (const r of b.rows) {
+      const top = y + t.size("--sp-3") + h;
+      const barH = 8 * SCALE;
+      const barY = top + (rowH - barH) / 2;
+      const text = top + (rowH - number.size * LINE) / 2;
+      line(p, r.label, mid, text, labelW, { size: t.size("--fs-sm"), color: t.color("--muted"), align: "center" });
+      r.values.forEach((v, i) => {
+        const right = i === 1;
+        const ahead = v >= r.values[1 - i];
+        const from = mid + (right ? labelW / 2 : -labelW / 2);
+        const dir = right ? 1 : -1;
+        line(p, v.toFixed(b.decimals), right ? x + w - pad : x + pad, text, numW, { ...number, color: t.color(ahead ? "--text" : "--muted"), align: right ? "right" : "left" });
+        if (!p.draw) return;
+        const bar = (len: number, token: string, alpha = 1) => {
+          if (len <= 0) return;
+          roundRect(ctx, right ? from : from - len, barY, len, barH, barH / 2);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = t.color(token);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        };
+        bar(barW, "--line");
+        const e = r.expected?.[i];
+        if (e !== undefined) bar((e / most) * barW, right ? "--side-away" : "--side-home", 0.25);
+        bar((Math.max(0, v) / most) * barW, right ? "--side-away" : "--side-home", ahead ? 1 : 0.5);
+        if (e !== undefined) {
+          // Edged in the card's colour, so it shows on a full bar too.
+          const markX = from + dir * (e / most) * barW;
+          ctx.fillStyle = t.color("--surface");
+          ctx.fillRect(markX - 2 * SCALE, barY - 2 * SCALE, 4 * SCALE, barH + 4 * SCALE);
+          ctx.fillStyle = t.color("--text");
+          ctx.fillRect(markX - SCALE, barY - 2 * SCALE, 2 * SCALE, barH + 4 * SCALE);
+        }
+      });
+      h += rowH;
+    }
+    return h;
+  };
+  const h = t.size("--sp-3") + body({ ...pen, draw: false }) + t.size("--sp-2");
+  card(pen, x, y, w, h);
+  body(pen);
+  return h;
+}
+
+/** Both XIs on a pitch, and a key to what the boxes mean. */
+function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number {
+  const { t, ctx } = pen;
+  const rows = [...b.sides[0], ...[...b.sides[1]].reverse()];
+  const half = b.sides[0].length;
+  const shirt = 30 * SCALE;
+  const rowH = shirt + t.size("--fs-sm") * 1.4 + t.size("--fs-xs") * LINE + t.size("--sp-2");
+  const pad = t.size("--sp-2");
+  const pitchH = rows.length * rowH + 2 * pad;
+  if (pen.draw) {
+    ctx.save();
+    roundRect(ctx, x, y, w, pitchH, t.size("--r-lg"));
+    ctx.clip();
+    ctx.fillStyle = t.color("--pitch");
+    ctx.fillRect(x, y, w, pitchH);
+    ctx.fillStyle = t.color("--pitch-stripe");
+    for (let i = 1; i < rows.length; i += 2) ctx.fillRect(x, y + (i * pitchH) / rows.length, w, pitchH / rows.length);
+    // The markings: halfway line, centre circle, a box at each end.
+    ctx.strokeStyle = t.color("--on-brand-line");
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1.5 * SCALE;
+    const middle = y + pitchH / 2;
+    const boxW = w * 0.5;
+    const boxH = rowH * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, middle);
+    ctx.lineTo(x + w, middle);
+    ctx.moveTo(x + w / 2 + 40 * SCALE, middle);
+    ctx.arc(x + w / 2, middle, 40 * SCALE, 0, 2 * Math.PI);
+    ctx.rect(x + (w - boxW) / 2, y - SCALE, boxW, boxH);
+    ctx.rect(x + (w - boxW) / 2, y + pitchH - boxH + SCALE, boxW, boxH);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    const team: TextStyle = { size: t.size("--fs-sm"), weight: 700, color: t.color("--on-color") };
+    const corner = t.size("--sp-3");
+    line(pen, b.names[0], x + corner, y + corner, w / 4, team);
+    line(pen, b.names[1], x + corner, y + pitchH - corner - team.size * LINE, w / 4, team);
+    rows.forEach((players, i) => {
+      const cell = Math.min(w / Math.max(players.length, 1), 84 * SCALE);
+      const gap = (w - cell * players.length) / (players.length + 1);
+      // A little space either side of halfway.
+      const top = y + pad + i * rowH + (i < half ? 0 : t.size("--sp-1"));
+      players.forEach((p, j) => pitchPlayer(pen, p, x + gap * (j + 1) + cell * (j + 0.5), top, cell, shirt));
+    });
+  }
+  const all = rows.flat();
+  const key = pitchKey(all.map((p) => p.state));
+  const xp = all.some((p) => p.xp);
+  if (key.length === 0 && !xp) return pitchH;
+  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), xp ? "Small number: expected (xP)" : undefined);
+}
+
+/** A row of swatches saying what each kind of points box means, centred on `mid`. */
+function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, extra?: string): number {
+  const { t } = pen;
+  const text: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
+  const swatch = 14 * SCALE;
+  const space = t.size("--sp-1");
+  const gap = t.size("--sp-3");
+  const words = measure(pen, text);
+  const widths = [...key.map((s) => swatch + space + words(PITCH_LABELS[s])), ...(extra ? [words(extra)] : [])];
+  let left = mid - (widths.reduce((a, n) => a + n, 0) + gap * (widths.length - 1)) / 2;
+  const h = text.size * LINE;
+  key.forEach((s, i) => {
+    points(pen, s, left, y + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, "key");
+    line(pen, PITCH_LABELS[s], left + swatch + space, y, widths[i], text);
+    left += widths[i] + gap;
+  });
+  if (extra) line(pen, extra, left, y, widths.at(-1)! + SCALE, text);
+  return h;
+}
+
+/**
+ * The box behind a player's points: red while he plays, solid once he has,
+ * hollow before, faint if he didn't. Solid is dark on the pitch and grey on a
+ * card, where dark would shout.
+ */
+function points(pen: Pen, state: PitchState, x: number, y: number, w: number, h: number, on: "pitch" | "row" | "key", faint = false) {
+  const { t, ctx } = pen;
+  const radius = t.size("--r-sm");
+  const outline = t.color(on === "pitch" ? "--on-color" : "--neutral");
+  const solid = t.color(on === "pitch" ? "--ink" : on === "key" ? "--neutral" : "--line");
+  if (state === "off" || faint) ctx.globalAlpha = 0.5;
+  if (state === "waiting") box(pen, x, y, w, h, { stroke: outline, radius });
+  else if (state === "bench") box(pen, x, y, w, h, { fill: on === "pitch" ? solid : undefined, stroke: t.color("--live"), radius });
+  else if (state === "off") box(pen, x, y, w, h, { fill: t.color(on === "row" ? "--line" : "--neutral"), radius });
+  else box(pen, x, y, w, h, { fill: state === "playing" ? t.color("--live") : solid, radius });
+  ctx.globalAlpha = 1;
+}
+
+/** One player: shirt, points (and expected points) over its foot, name. */
+function pitchPlayer(pen: Pen, p: CardPlayer, mid: number, y: number, w: number, size: number) {
+  const { t } = pen;
+  const white = t.color("--on-color");
+  const off = p.state === "off";
+  if (p.shirt) shirtAt(pen, p.shirt, mid - size / 2, y, size, off ? 0.4 : 1, "--on-color");
+  const value: TextStyle = { size: t.size("--fs-sm"), weight: 800, color: white, align: "center" };
+  const xp: TextStyle = { size: t.size("--fs-xs"), color: white };
+  const boxW = Math.max(measure(pen, value)(p.value) + t.size("--sp-3"), 26 * SCALE);
+  const gap = t.size("--sp-1");
+  const left = mid - (boxW + (p.xp ? gap + measure(pen, xp)(p.xp) : 0)) / 2;
+  const top = y + size - SCALE;
+  const boxH = value.size * 1.35;
+  points(pen, p.state ?? "played", left, top, boxW, boxH, "pitch");
+  line(pen, p.value, left + boxW / 2, top + (boxH - value.size * LINE) / 2, boxW, value);
+  if (p.xp) line(pen, p.xp, left + boxW + gap, top + (boxH - xp.size * LINE) / 2, w, xp);
+  fitted(pen, p.name, mid, top + boxH, w, { size: t.size("--fs-xs"), weight: 600, color: white, align: "center", alpha: off ? 0.7 : 1 });
 }
 
 /** A big statement on a card, with an explanation under it. */
@@ -415,7 +957,7 @@ function stats(pen: Pen, b: StatsBlock, x: number, y: number, w: number): number
 }
 
 /** A card of rows under an optional title. */
-function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number): number {
+function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number, atLeast = 0): number {
   const { t } = pen;
   const pad = t.size("--sp-4");
   const inner = w - 2 * pad;
@@ -424,7 +966,7 @@ function lines(pen: Pen, b: LinesBlock, x: number, y: number, w: number): number
     for (const r of b.rows) h += row(p, r, x + pad, y + pad + h, inner);
     return h;
   };
-  const h = pad + body({ ...pen, draw: false }) + pad - t.size("--sp-2");
+  const h = Math.max(atLeast, pad + body({ ...pen, draw: false }) + pad - t.size("--sp-2"));
   card(pen, x, y, w, h);
   body(pen);
   return h;
@@ -681,10 +1223,19 @@ function columns(pen: Pen, b: ColumnsBlock, x: number, y: number, w: number): nu
   const weights = b.weights ?? b.columns.map(() => 1);
   const total = weights.reduce((a, c) => a + c, 0);
   const room = w - gap * (b.columns.length - 1);
+  // Two lists next to each other get cards of the same height, however many rows each has.
+  const alone = b.columns.every((c) => c.length === 1 && c[0].kind === "lines");
+  const tallest = alone ? Math.max(...b.columns.map((c, i) => lines({ ...pen, draw: false }, c[0] as LinesBlock, 0, 0, (room * weights[i]) / total))) : 0;
   let left = x;
   return Math.max(
     0,
     ...b.columns.map((stack, i) => {
+      if (alone) {
+        const listW = (room * weights[i]) / total;
+        const from = left;
+        left += listW + gap;
+        return lines(pen, stack[0] as LinesBlock, from, y, listW, tallest);
+      }
       const colW = (room * weights[i]) / total;
       const at = left;
       left += colW + gap;

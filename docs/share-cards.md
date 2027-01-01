@@ -1,5 +1,29 @@
 # Share cards
 
+## The look (1 Jan 2027 audit)
+
+The owner asked for "a consistent, professional visual identity. Not shitty huge font sizes, or lazy bland empty graphics. High standards". Every picture goes through one renderer, so keep it that way:
+
+- **Band**: the site's mark, league name and title together, tag on the right, faint pitch markings, a green to purple line under it. Same on every picture. Footer: site name left, date and time right (live numbers go out of date).
+- **Type**: nothing above `--fs-xxl` x 1.15 (the score). Names and lists `--fs-sm`/`--fs-md`, labels `--fs-xs`. Long text shrinks a little (`fitted`) before it's ever cut.
+- **No empty space**: if a picture is mostly padding, it's missing something worth saying.
+- Players always come with their shirt (`shirt` on a row, `looks` in `shareNames`), loaded before drawing, club letters if one fails.
+
+## A match picture depends on the gameweek
+
+The owner: "sharing pre / during / post GW will have different expectations". All of them open with the same `scoreboard`; `matchstory.ts` picks the facts and `matchBlocks` the rest.
+
+| | Before | During | After |
+|---|---|---|---|
+| Question it answers | Who should win, and why? | Who's going to win, and who's left? | How was it won? |
+| Scoreboard | Predicted score, chances | Score, players to play, live chances | Score, margin, xP |
+| Facts | Last five average, last meeting, biggest edge by position | On course for, next kick-off and who's in it, star so far | Upset, bench that would have won it, star, let-down, table moves |
+| Phone size | Ones to watch, position by position | Still to come (playing first), done | Top scorers, position by position |
+| Full data | Whole XI | Everyone and the bench, all facts | Same |
+| Pitch | Expected points | Points and state by colour | Same |
+
+**Share all** (Live > Matches heading, `roundShare` and `roundCard`) is the whole gameweek on one picture: predictions, then scores with players left and chances, then results with the week's facts.
+
 A "Share" button on almost every section of the site: Live matches and the Live table, stars and regrets, opened trade cards, manager pages, the season tracker, and the section headers of every table and leaderboard (league table, form, luck, streaks, records, power rankings, odds, prizes and forfeits, head to head, trading, turnarounds, waiver record, draft grades, steals and busts, original squads), and one per round of the hindsight redraft (`redraftRoundCard` in `DraftPage.tsx`, button on each round's heading row). It draws a picture of that thing, shows a preview, and then opens the phone's share sheet (WhatsApp included) or saves the image where sharing isn't supported. The pictures are for the league chat, so the site only gets one small line at the bottom ("draftyinhere.com"), like the awards graphics in `scripts/awards/`.
 
 ## How it works
@@ -8,10 +32,10 @@ Three layers, so the words can be tested and the drawing reused:
 
 1. **`shared/share.ts`: what goes on the card.** A `ShareCard` is plain data: a purple band (`kicker`, usually the league name, then `title`, optional `subtitle` and `tag`), a list of `blocks`, the `caption` sent with the picture and a `file` name. Builders here make the match card (`matchCard`), the predicted match card for games not yet kicked off (`predictionCard`) and the trade card (`tradeCard`); tests in `shared/share.test.ts` run them on real GW5 and trade fixtures. Also here: `trimToWidth` / `wrapToWidth` (long names are cut short with "…", never split mid-emoji) and `slug`.
 2. **`app/src/share.ts`: the drawing.** `drawShareCard(card)` draws on a canvas, `shareImage(card)` returns a PNG blob. No libraries, just Canvas 2D.
-   - The picture is the site drawn as a 360px-wide phone at 3x: 1080 wide, and every size, space and corner token is used ×3. The hero numbers (scores) are `--fs-xxl` × 1.75.
+   - The picture is the site drawn 432px wide at 2.5x: 1080 wide, and every size, space and corner token is used ×2.5. It was 360 at 3x until 1 Jan, which made the type huge and cut names.
    - Colours are whatever tokens the page is using at that moment (`pageTheme`, from the computed style), so a picture is dark when the viewer's phone is in dark mode and light otherwise (owner's request, Dec 2026). No colours are typed in TypeScript.
    - Font: the site's own stack, read from `body`.
-   - Height grows with the content, never below square. Keep cards under 1350 tall (4:5) so chat apps show them whole. Today: match about 1250, trade 1185 with two players a side (each extra player adds about 70), manager about 1280. The season tracker card is the exception at about 1770 (a chart needs the height); chat apps still show it whole when tapped.
+   - Height grows with the content. Aim for about 1600 or less for phone size; match pictures are 1500 to 1950, full and pitch ones 2000 to 2400.
 3. **`app/src/ShareButton.tsx`: the button and preview.** `<ShareButton what="Ben v Joe" card={() => ...} />`. `card` only runs on tap, so the picture is of that moment. The preview sheet is rendered into `document.body` (like the search sheet), draws the picture, then offers:
    - **Share**, only where `navigator.canShare({ files })` is true (phones). It calls `navigator.share({ files: [png], text: caption })` straight from its own tap, which iPhones insist on; that's why there's a preview step instead of sharing from the first tap. Cancelling the share sheet is ignored; any other failure shows a notice suggesting Save image.
    - **Save image**, always: an `<a download>` on a blob URL. The URL is revoked when the sheet closes.
@@ -28,7 +52,7 @@ The manager card is built in `ManagerPage.tsx` (`managerShareCard`), because it 
 The owner asked for a choice on every Share button: the phone-friendly picture, or one with all the data. `ShareButton` (and `PageShare`) take `card` (phone size) and an optional `full`. When `full` is given, the preview has a "Phone size / Full data" switch above the picture; the last choice is remembered in localStorage (`share-size`). Both builders are captured at the tap, so a live page updating underneath doesn't redraw the picture.
 
 - Phone size: a 1080-wide portrait card, the few columns that matter, top 3 to 5 in lists, `columns` blocks stacked (`stacked()` in `shareCards.ts`).
-- Full data: usually `wide: true`, every column the page shows, every row or a top 10, lists side by side. The league and form tables' old wide pictures are now their full versions; `standingsPhoneCard` is the phone one. A match's full card lists every player, with a "Bench" line before those who didn't count. The finishing places grid's phone version groups places (1st, 2nd, 3rd, Mid, Bottom 4).
+- Full data: usually `wide: true`, every column the page shows, every row or a top 10, lists side by side. The league and form tables' old wide pictures are now their full versions; `standingsPhoneCard` is the phone one. Matches also get "Pitch", first when the match is open on its Pitch view. The finishing places grid's phone version groups places (1st, 2nd, 3rd, Mid, Bottom 4).
 - No `full` (no switch) where the picture already shows everything: streaks, a single trade, the redraft round, manager and season tracker cards.
 - The table renderer now shrinks every column, labels included, if many long labels would otherwise squeeze the name column out.
 
@@ -36,7 +60,13 @@ The owner asked for a choice on every Share button: the phone-friendly picture, 
 
 | Block | What it draws | Used by |
 |---|---|---|
-| `versus` | Two panels side by side: name, detail, a big number, optional badge and note, then rows. `highlight` makes a panel green (winner). Rows line up across both panels. | Match, trade |
+| `scoreboard` | Both sides, the score, who's ahead, xP, a chance bar. | Every match picture |
+| `facts` | Short lines with what each is about in front. | Match, whole gameweek |
+| `squads` | Two columns of players: shirt, name, points box (coloured by state), xP, bench dimmed below. | Match |
+| `battle` | Position by position, bars out from the middle, a line at what was expected. | Match |
+| `pitch` | Both XIs on a pitch with the same points boxes and a key. | Match |
+| `scores` | Every match of a gameweek, one to a row. | Share all |
+| `versus` | Two panels side by side: name, detail, a big number, optional badge and note, then rows. `highlight` makes a panel green (winner). Rows line up across both panels. | Trade |
 | `stats` | Tiles like `StatTile`, with optional league rank coloured by tone. Four across uses `--fs-lg` (like the site); fewer get bigger numbers. `columns` to wrap. | Manager |
 | `form` | A label and W/D/L chips. | Manager |
 | `lines` | A card of "label ... value" rows under an optional title. `mine` picks out the viewer's row in purple. | Records, steals and busts, stars and regrets, turnarounds, recap |
@@ -57,7 +87,7 @@ Tones are meanings, as on the site: `good` green, `bad` red, `neutral` grey, `li
 1. Write a builder that returns a `ShareCard`. If it only needs `shared/` data, put it in `shared/share.ts` with a test; if it needs a page's own sums, put it next to them, as the manager card does.
 2. Use the blocks above; add a new block kind only if none fits (a type in `shared/share.ts`, a draw function in `app/src/share.ts`, and an example on `#/styleguide` via `exampleShareCard`).
 3. Put `<ShareButton what="..." card={() => yourCard(...)} />` where it belongs, never inside a `.fold-btn` or a link. Use `shareNames(data)` for names.
-4. Check the picture: open it on `#/styleguide` or the page, or use a headless browser to tap the button and save the preview image's blob. Plain English, no em dashes, under 1350 tall.
+4. Check the picture: open it on `#/styleguide` or the page, or use a headless browser to tap the button and save the preview image's blob. Plain English, no em dashes, no cut names, no big empty areas.
 
 ## Browser support
 

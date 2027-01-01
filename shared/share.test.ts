@@ -8,9 +8,9 @@ import tradesJson from "../fixtures/trades.json";
 import transactionsJson from "../fixtures/transactions.json";
 import { trimPlayers } from "../worker/index";
 import type { Gameweek } from "./gameweek";
-import { liveMatches, toLiveGameweek, type LivePicks, type PlayerInfo, type RawLiveResponse } from "./live";
+import { liveMatches, toLiveGameweek, type LivePicks, type LiveSquad, type PlayerInfo, type RawLiveResponse } from "./live";
 import { Seasons, tradeVerdicts } from "./moves";
-import { matchCard, predictionCard, slug, topScorers, tradeCard, trimToWidth, wrapToWidth, type ShareNames, type VersusBlock } from "./share";
+import { matchCard, pitchKey, pitchState, predictionCard, roundCard, slug, tradeCard, trimToWidth, wrapToWidth, type BattleBlock, type FactsBlock, type PitchBlock, type ScoreboardBlock, type ShareNames, type SquadsBlock, type VersusBlock } from "./share";
 import type { Prediction } from "./predict";
 import { managerLabels } from "./standings";
 import type { LeagueDetails, PlayersPayload, Trade, Transaction } from "./types";
@@ -28,51 +28,93 @@ const names: ShareNames = {
 };
 const versus = (blocks: unknown[]) => blocks.find((b) => (b as VersusBlock).kind === "versus") as VersusBlock;
 
+const board = (blocks: unknown[]) => blocks.find((b) => (b as ScoreboardBlock).kind === "scoreboard") as ScoreboardBlock;
+const squadsOf = (blocks: unknown[]) => blocks.filter((b) => (b as SquadsBlock).kind === "squads") as SquadsBlock[];
+const kinds = (blocks: { kind: string }[]) => blocks.map((b) => b.kind);
+const facts = [1, 2, 3, 4].map((n) => ({ label: `Fact ${n}`, text: "x" }));
+
 describe("match result card (GW5)", () => {
-  it("shows both scores, with the winner on the green panel and solid Won / Lost once final", () => {
+  it("shows both scores and says who won, by how much", () => {
     for (const m of matches) {
       const card = matchCard(m, 5, "final", names);
-      const [home, away] = versus(card.blocks).sides;
+      const b = board(card.blocks);
+      const [h, a] = [m.home!.score, m.away!.score];
       expect(card.title).toBe("Gameweek 5");
       expect(card.tag?.text).toBe("Final");
-      expect(home.name).toBe(names.managers.get(m.homeEntry));
-      expect(away.detail).toBe(names.teams.get(m.awayEntry));
-      expect([home.big, away.big]).toEqual([String(m.home!.score), String(m.away!.score)]);
-      expect(home.highlight).toBe(m.home!.score > m.away!.score);
-      expect(away.highlight).toBe(m.away!.score > m.home!.score);
-      const want = m.home!.score > m.away!.score ? "Won" : m.home!.score < m.away!.score ? "Lost" : "Draw";
-      expect(home.badge).toMatchObject({ text: want, outline: false });
+      expect(b.sides.map((s) => s.name)).toEqual([names.managers.get(m.homeEntry), names.managers.get(m.awayEntry)]);
+      expect(b.sides[1].team).toBe(names.teams.get(m.awayEntry));
+      expect(b.sides.map((s) => s.score)).toEqual([String(h), String(a)]);
+      expect(b.leader).toBe(h === a ? null : h > a ? 0 : 1);
+      expect(b.summary).toBe(h === a ? "A draw" : `${names.managers.get(h > a ? m.homeEntry : m.awayEntry)} won by ${Math.abs(h - a)}`);
     }
   });
 
-  it("lists each side's top three scorers from the XI that counted, best first", () => {
+  it("gives the phone picture the five best scorers from the XI that counted", () => {
     for (const m of matches) {
-      const side = versus(matchCard(m, 5, "final", names).blocks).sides[0];
-      const counting = m.home!.players.filter((p) => p.counts).map((p) => p.points);
-      const best = [...counting].sort((a, b) => b - a).slice(0, 3).filter((p) => p > 0);
-      expect(side.rows.map((r) => Number(r.value))).toEqual(best);
-      expect(side.rows.every((r) => !r.label.startsWith("Someone"))).toBe(true);
+      const [s] = squadsOf(matchCard(m, 5, "final", names).blocks);
+      expect(s.title).toBe("Top scorers");
+      const best = m.home!.players.filter((p) => p.counts).map((p) => p.points).sort((a, b) => b - a).slice(0, 5);
+      expect(s.sides[0].map((r) => Number(r.value))).toEqual(best);
+      expect(s.sides[0].every((r) => r.name !== "Someone")).toBe(true);
     }
   });
 
-  it("says who's ahead and who has players to come while it's live, outlined", () => {
-    const m = matches.find((x) => x.home!.score !== x.away!.score)!;
-    const card = matchCard(m, 5, "live", names);
-    const [home, away] = versus(card.blocks).sides;
-    const leader = m.home!.score > m.away!.score ? home : away;
-    const other = leader === home ? away : home;
-    expect(card.tag).toEqual({ text: "Live", tone: "live" });
-    expect(leader.badge).toEqual({ text: "Ahead", tone: "good", outline: true });
-    expect(other.badge).toBeUndefined();
-    // GW5 is over, so everyone has played.
-    expect(home.note).toBe("All played");
-    expect(card.caption).toMatch(/^Gameweek 5, live: /);
+  it("adds up each position, and they make the score", () => {
+    for (const m of matches) {
+      const battle = matchCard(m, 5, "final", names).blocks.find((b) => b.kind === "battle") as BattleBlock;
+      expect([0, 1].map((i) => battle.rows.reduce((n, r) => n + r.values[i], 0))).toEqual([m.home!.score, m.away!.score]);
+    }
   });
 
-  it("keeps the badges outlined until FPL confirms the gameweek", () => {
-    const card = matchCard(matches[0], 5, "done", names);
-    expect(card.tag?.text).toBe("Full time");
-    expect(versus(card.blocks).sides.every((s) => s.badge?.outline)).toBe(true);
+  it("lists both whole squads when full, bench apart, in team order", () => {
+    const m = matches[0];
+    const [s] = squadsOf(matchCard(m, 5, "final", names, { view: "full" }).blocks);
+    expect([s.sides[0].length, s.bench![0].length]).toEqual([11, 4]);
+    const keeper = m.home!.players.find((p) => p.counts && p.position === "GKP")!;
+    expect(s.sides[0][0].name).toBe(names.players.get(keeper.element));
+  });
+
+  it("puts both XIs on a pitch, keeper first", () => {
+    const card = matchCard(matches[0], 5, "final", names, { view: "pitch" });
+    const pitch = card.blocks.find((b) => b.kind === "pitch") as PitchBlock;
+    for (const side of pitch.sides) {
+      expect(side).toHaveLength(4);
+      expect(side[0]).toHaveLength(1);
+      expect(side.flat()).toHaveLength(11);
+    }
+    expect(card.file).toMatch(/-pitch$/);
+  });
+
+  it("changes what it shows while it's live: who's left, then who's done", () => {
+    const m = matches.find((x) => x.home!.score !== x.away!.score)!;
+    const half = (s: LiveSquad): LiveSquad => ({
+      ...s,
+      toPlay: 2,
+      players: s.players.map((p) => (p.slot <= 2 ? { ...p, status: "to-play", points: 0 } : p.slot === 3 ? { ...p, status: "playing" } : p)),
+    });
+    const card = matchCard({ ...m, home: half(m.home!), away: half(m.away!) }, 5, "live", names, { facts, chance: { home: 0.6, draw: 0.1, away: 0.3 } });
+    expect(card.tag).toEqual({ text: "Live", tone: "live" });
+    expect(board(card.blocks).summary).toMatch(/ leads by /);
+    expect(board(card.blocks).sides[0].note).toBe("2 to play");
+    expect(board(card.blocks).chance).toEqual({ home: 60, draw: 10, away: 30 });
+    const [left, done] = squadsOf(card.blocks);
+    expect([left.title, done.title]).toEqual(["Still to come", "Done"]);
+    expect(left.sides[0].map((p) => p.state)).toEqual(["playing", "waiting", "waiting"]);
+    expect(left.sides[0][1].value).toBe("–");
+    expect(card.caption).toMatch(/^Gameweek 5, live: .*Still to play: /);
+  });
+
+  it("keeps three facts for a phone and all of them when full", () => {
+    const count = (view: "phone" | "full") => (matchCard(matches[0], 5, "final", names, { view, facts }).blocks.find((b) => b.kind === "facts") as FactsBlock).facts.length;
+    expect([count("phone"), count("full")]).toEqual([3, 4]);
+    expect(kinds(matchCard(matches[0], 5, "final", names).blocks)).not.toContain("facts");
+  });
+
+  it("puts expected points next to the real ones, and adds up the XI that was picked", () => {
+    const m = matches[0];
+    const b = matchCard(m, 5, "final", names, { view: "full", xp: () => 2 }).blocks;
+    expect(board(b).xp).toEqual(["22.0", "22.0"]);
+    expect(squadsOf(b)[0].sides[0].every((p) => p.xp === "2.0")).toBe(true);
   });
 
   it("names the winner in the caption and makes a tidy file name", () => {
@@ -82,9 +124,15 @@ describe("match result card (GW5)", () => {
     expect(card.caption).toBe(`${home} beat ${away} ${m.home!.score}-${m.away!.score} in gameweek 5.`);
     expect(card.file).toMatch(/^gw5-[a-z0-9-]+-v-[a-z0-9-]+$/);
   });
+});
 
-  it("has no scorers before anyone plays", () => {
-    expect(topScorers(null, 3)).toEqual([]);
+describe("what a points box means", () => {
+  it("has one look for each: on now, done, still to come, on the bench, didn't play", () => {
+    expect((["playing", "played", "to-play", "on-bench", "did-not-play"] as const).map(pitchState)).toEqual(["playing", "played", "waiting", "bench", "off"]);
+  });
+
+  it("only explains the ones on show", () => {
+    expect(pitchKey(["played", undefined, "playing", "played"])).toEqual(["playing", "played"]);
   });
 });
 
@@ -94,26 +142,38 @@ describe("prediction card", () => {
   const p: Prediction = { home: 51.9, away: 49, winner: "home", chance: { home: 0.54, draw: 0.02, away: 0.44 }, homeXi: xi(0), awayXi: xi(20) };
   const m = { homeEntry: a, awayEntry: b };
 
-  it("shows the predicted score, the winner and the chances, all outlined", () => {
-    const card = predictionCard(m, 6, p, names);
-    const [home, away] = versus(card.blocks).sides;
-    expect(card.subtitle).toBe(`Predicted winner: ${names.managers.get(a)}`);
-    expect([home.big, away.big]).toEqual(["51.9", "49.0"]);
-    expect([home.highlight, away.highlight]).toEqual([true, false]);
-    expect(home.badge).toEqual({ text: "54% to win", tone: "good", outline: true });
-    expect(home.rows.map((r) => r.value)).toEqual(["5.0", "4.5", "4.0"]);
-    expect(card.caption).toBe(`Gameweek 6 prediction: ${names.managers.get(a)} 51.9-49.0 ${names.managers.get(b)}.`);
+  it("shows the predicted score, the winner and the chances", () => {
+    const card = predictionCard(m, 6, p, names, { subtitle: "First kick-off Sat" });
+    const s = board(card.blocks);
+    expect(card.subtitle).toBe("First kick-off Sat");
+    expect(s.sides.map((x) => x.score)).toEqual(["51.9", "49.0"]);
+    expect(s.leader).toBe(0);
+    expect(s.summary).toBe(`${names.managers.get(a)} to win by 2.9`);
+    expect(s.chance).toEqual({ home: 54, draw: 2, away: 44 });
+    const [watch] = squadsOf(card.blocks);
+    expect(watch).toMatchObject({ title: "Ones to watch", predicted: true });
+    expect(watch.sides[0].map((r) => r.value)).toEqual(["5.0", "4.5", "4.0", "3.5", "3.0"]);
+    expect(card.caption).toBe(`Gameweek 6: ${names.managers.get(a)} 54% to beat ${names.managers.get(b)}. Predicted ${names.managers.get(a)} 51.9-49.0 ${names.managers.get(b)}.`);
   });
 
-  it("lists the whole XI in team order when full", () => {
-    const [home] = versus(predictionCard(m, 6, p, names, true).blocks).sides;
-    expect(home.rows.map((r) => r.label)).toEqual(p.homeXi.map((x) => names.players.get(x.element)));
+  it("lists the whole XI when full", () => {
+    const [s] = squadsOf(predictionCard(m, 6, p, names, { view: "full" }).blocks);
+    expect(s.sides[0].map((r) => r.name)).toEqual(p.homeXi.map((x) => names.players.get(x.element)));
+    expect(s.bench).toBeUndefined();
   });
 
   it("picks nobody when they're level", () => {
-    const card = predictionCard(m, 6, { ...p, away: 51.9, winner: null }, names);
-    expect(card.subtitle).toBe("Too close to call");
-    expect(versus(card.blocks).sides.some((s) => s.highlight)).toBe(false);
+    const s = board(predictionCard(m, 6, { ...p, away: 51.9, winner: null }, names).blocks);
+    expect([s.summary, s.leader]).toEqual(["Too close to call", null]);
+  });
+});
+
+describe("whole gameweek card", () => {
+  const rows = [{ names: ["Ben", "Ross"] as [string, string], scores: ["51", "23"] as [string, string], leader: 0 as const }];
+  it("is called what it is at that point", () => {
+    const title = (moment: "before" | "during" | "after") => roundCard(5, moment, true, rows, [], "League").title;
+    expect([title("before"), title("during"), title("after")]).toEqual(["Gameweek 5 predictions", "Gameweek 5 scores", "Gameweek 5 results"]);
+    expect(roundCard(5, "after", true, rows, [], "League")).toMatchObject({ caption: "Gameweek 5 results: Ben 51-23 Ross.", file: "gw5-results", tag: { text: "Final" } });
   });
 });
 
@@ -177,3 +237,4 @@ describe("text that fits", () => {
     expect(slug("🎉")).toBe("drafty-in-here");
   });
 });
+
