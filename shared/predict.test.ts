@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveGameweek } from "./live";
-import { expectedPerGame, explainPoints, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
+import { atDeadline, expectedPerGame, explainPoints, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
 import type { Player, SquadRules } from "./types";
 
 const rules = {
@@ -102,5 +102,16 @@ describe("forecastPoints", () => {
     expect(forecastPoints(f, 19)).toEqual({ "1": 3 });
     expect(forecastPoints(f, 20)).toBeNull();
     expect(forecastPoints({ event: 18, points: {} }, 19)).toBeNull();
+  });
+});
+
+describe("atDeadline", () => {
+  it("uses the saved numbers, not today's", () => {
+    const [a, b, late] = squad(1, 1, 9);
+    const snap = { event: 19, rebuilt: false, players: { "1": [4, 4, null], "2": [4, 4, 0] } as Record<string, [number, number, number | null]>, forecast: { "1001": 4 } };
+    // b is fit today but was ruled out then; `late` joined FPL after the deadline.
+    const then = atDeadline(mapOf([a, b, late]), snap);
+    const expected = expectedPerGame(then.players, gw(match(1, 1, 2)), then.forecast, null);
+    expect([a, b, late].map((p) => expected(p.id))).toEqual([4, 0, 0]);
   });
 });

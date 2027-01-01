@@ -23,6 +23,7 @@ A website for a group of friends who play Fantasy Premier League Draft. Planning
 - **Changing anything visual? Read `docs/design-system.md` first** (tokens, colours by meaning, shared pieces). See it live at `#/styleguide`.
 - Feature ideas live in `docs/backlog.md`.
 - Season archive: the Worker saves everything from FPL into a D1 database every 10 minutes (`docs/archive.md`). Change `SEASON` with `LEAGUE_ID` each August.
+- Saved predictions: the Worker freezes each prediction's inputs before the deadline, for expected v actual points (`docs/predictions.md`).
 - Every league: a nightly GitHub Action collects all public Draft leagues into the same database, numbers and ids only, never other leagues' names (`docs/world.md`).
 - See `docs/architecture.md` (agreed plan), `docs/existing-app.md` and `docs/fpl-draft-api.md`.
 

@@ -5,7 +5,7 @@
 
 import { bestXi } from "./lineups";
 import { gamesOf, type LiveGameweek } from "./live";
-import type { Forecast, GameweekOutlook, Player, SquadRules } from "./types";
+import type { Forecast, GameweekOutlook, Player, PredictionSnapshot, SquadRules } from "./types";
 import { isOut } from "./waivers";
 import { outlook, usualPoints, winChance, type ChanceSquad, type ExpectedPerGame, type WinChance } from "./winchance";
 
@@ -39,6 +39,30 @@ export function fixtureFactor(p: Player, gw: LiveGameweek, outlook: GameweekOutl
     return 1 + PER_DIFFICULTY_STEP * (3 - d);
   });
   return factor.reduce((s, x) => s + x, 0) / factor.length;
+}
+
+/**
+ * The players and FPL's forecast as they stood at a gameweek's deadline, for
+ * comparing expected with actual points once games have started. Anyone FPL
+ * added since counts as not available.
+ */
+export function atDeadline(players: Map<number, Player>, snap: PredictionSnapshot): { players: Map<number, Player>; forecast: Forecast } {
+  const then = new Map<number, Player>();
+  for (const [id, p] of players) {
+    const [form, pointsPerGame, chance] = snap.players[id] ?? [0, 0, 0];
+    const doubt = chance !== null && chance < 100;
+    then.set(id, {
+      ...p,
+      form,
+      pointsPerGame,
+      chanceNext: chance,
+      status: chance === 0 ? "i" : doubt ? "d" : "a",
+      news: chance === 0 ? "Ruled out before the deadline" : "",
+    });
+  }
+  // The snapshot leaves out anyone FPL forecast no points for.
+  const points = Object.fromEntries([...players.values()].flatMap((p) => (p.code === undefined ? [] : [[p.code, snap.forecast[p.code] ?? 0]])));
+  return { players: then, forecast: { event: snap.event, points: Object.keys(snap.forecast).length > 0 ? points : {} } };
 }
 
 /** FPL's chance of him playing, 0 to 1. Its own forecast already allows for this; our half needs it too. */
