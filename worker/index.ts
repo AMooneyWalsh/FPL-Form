@@ -6,7 +6,7 @@ import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
 import { archiveStatus, runArchive } from "./archive";
-import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, Forecast, SquadRules, UpcomingFixture } from "../shared/types";
+import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, Forecast, GameweekOutlook, SquadRules, UpcomingFixture } from "../shared/types";
 
 export interface Env {
   LEAGUE_ID: string;
@@ -124,6 +124,10 @@ export default {
     if (pointsMatch) {
       return servePoints(Number(pointsMatch[1]), env, ctx);
     }
+    const outlookMatch = /^outlook\/(\d{1,2})$/.exec(name);
+    if (outlookMatch) {
+      return serveOutlook(Number(outlookMatch[1]), env, ctx);
+    }
     const sheetsMatch = /^teamsheets\/(\d{1,2})$/.exec(name);
     if (sheetsMatch) {
       return serveTeamSheets(Number(sheetsMatch[1]), env, ctx);
@@ -225,6 +229,55 @@ async function servePoints(event: number, env: Env, ctx: ExecutionContext): Prom
       isOver,
     );
   });
+}
+
+/** How many finished gameweeks count as "lately" for a player's minutes. */
+const RECENT_WEEKS = 5;
+
+/**
+ * For the predictions (shared/predict.ts): each player's minutes over the last
+ * five finished gameweeks, and FPL's difficulty rating for each match in this
+ * one. Ratings come from the main game's full list for the gameweek, as
+ * /api/fdr drops a gameweek at its deadline.
+ */
+async function serveOutlook(event: number, env: Env, ctx: ExecutionContext): Promise<Response> {
+  return respond(async () => {
+    const game = JSON.parse(
+      (await cached(`${env.LEAGUE_ID}:game`, ROUTES.game.ttl, env, ctx, () => fetchUpstream("game"))).value.body,
+    ) as GameStatus;
+    if (event < 1 || event < game.current_event || event > game.current_event + 1) {
+      throw new NotFound("Only this gameweek and the next one.");
+    }
+    const last = Math.min(event - 1, game.current_event_finished ? game.current_event : game.current_event - 1);
+    const weeks = Array.from({ length: RECENT_WEEKS }, (_, i) => last - i).filter((n) => n >= 1);
+    return cached(`${env.LEAGUE_ID}:outlook:${event}:${last}`, 6 * HOUR, env, ctx, async () => {
+      const [fixtures, ...played] = await Promise.all([
+        fetchUpstream(`${FPL_MAIN}fixtures/?event=${event}`),
+        ...weeks.map(async (n) => (await cached(`minutes:${n}`, 6 * HOUR, env, ctx, async () => trimMinutes(await fetchUpstream(`event/${n}/live`)))).value.body),
+      ]);
+      const out: GameweekOutlook = { event, minutes: {}, games: {}, difficulty: {} };
+      for (const f of JSON.parse(fixtures) as { id: number; team_h_difficulty: number; team_a_difficulty: number }[]) {
+        out.difficulty[f.id] = [f.team_h_difficulty, f.team_a_difficulty];
+      }
+      for (const body of played) {
+        const week = JSON.parse(body) as Pick<GameweekOutlook, "minutes" | "games">;
+        for (const key of ["minutes", "games"] as const) {
+          for (const [id, n] of Object.entries(week[key])) out[key][id] = (out[key][id] ?? 0) + n;
+        }
+      }
+      return JSON.stringify(out);
+    });
+  });
+}
+
+/** One gameweek's minutes per player and matches per club, from event/{n}/live. */
+function trimMinutes(raw: string): string {
+  const live = JSON.parse(raw) as { elements: Record<string, { stats: { minutes: number } }>; fixtures: { team_h: number; team_a: number }[] };
+  const minutes: Record<string, number> = {};
+  const games: Record<string, number> = {};
+  for (const [id, e] of Object.entries(live.elements)) if (e.stats.minutes > 0) minutes[id] = e.stats.minutes;
+  for (const f of live.fixtures) for (const t of [f.team_h, f.team_a]) games[t] = (games[t] ?? 0) + 1;
+  return JSON.stringify({ minutes, games });
 }
 
 /**

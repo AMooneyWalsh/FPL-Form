@@ -41,6 +41,16 @@ function spread(mean: number): number {
   return sd * sd;
 }
 
+/**
+ * How far to trust expected points when turning them into a chance. Real gaps
+ * between teams come out at about 55% of the predicted ones: on 2026/27
+ * GW6-18, sides given 92% won 70% of the time. So each player is pulled
+ * towards a typical 3.5 points. Working per player keeps the full credit for
+ * having more players left.
+ */
+const TRUST = 0.55;
+const TYPICAL = 3.5;
+
 /** One player's share of one real match still to come. */
 interface Piece {
   /** +1 for the home side, -1 for the away side. */
@@ -61,7 +71,7 @@ export interface Outlook {
   left: number;
 }
 
-function piecesOf(squad: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame, side: 1 | -1): { pieces: Piece[]; left: number } {
+function piecesOf(squad: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame, side: 1 | -1, trust = 1): { pieces: Piece[]; left: number } {
   const pieces: Piece[] = [];
   let left = 0;
   for (const p of squad.players) {
@@ -73,7 +83,7 @@ function piecesOf(squad: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGam
       const share = shareLeft(f, per);
       if (share <= 0) continue;
       any = true;
-      pieces.push({ side, fixture: f.id, teamId: p.teamId, defence: isDefence(p), mean: per * share, variance: spread(per) * share });
+      pieces.push({ side, fixture: f.id, teamId: p.teamId, defence: isDefence(p), mean: (TYPICAL + trust * (per - TYPICAL)) * share, variance: spread(per) * share });
     }
     if (any) left += 1;
   }
@@ -142,7 +152,7 @@ function phi(x: number): number {
  * left. When nothing is left the answer is just the current result.
  */
 export function winChance(home: ChanceSquad, away: ChanceSquad, gw: LiveGameweek, expected: ExpectedPerGame): WinChance {
-  const pieces = [...piecesOf(home, gw, expected, 1).pieces, ...piecesOf(away, gw, expected, -1).pieces];
+  const pieces = [...piecesOf(home, gw, expected, 1, TRUST).pieces, ...piecesOf(away, gw, expected, -1, TRUST).pieces];
   const m = margin(pieces);
   if (m.variance <= 0.01) {
     const now = home.score - away.score;

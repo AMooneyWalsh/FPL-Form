@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveGameweek } from "./live";
-import { chanceOfPlaying, expectedPerGame, forecastPoints, predictMatch, projectedSquad } from "./predict";
+import { chanceOfPlaying, expectedPerGame, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
 import type { Player, SquadRules } from "./types";
 
 const rules = {
@@ -22,7 +22,7 @@ const match = (id: number, teamH: number, teamA: number) => ({ id, teamH, teamA,
 const gw = (...fixtures: ReturnType<typeof match>[]) => ({ event: 19, fixtures }) as unknown as LiveGameweek;
 const mapOf = (...lists: Player[][]) => new Map(lists.flat().map((p) => [p.id, p]));
 const run = (a: Player[], b: Player[], g: LiveGameweek) => {
-  const expected = expectedPerGame(mapOf(a, b), g, null, chanceOfPlaying);
+  const expected = expectedPerGame(mapOf(a, b), g, null, null, chanceOfPlaying);
   return predictMatch(projectedSquad(a, g, rules, expected), projectedSquad(b, g, rules, expected), g, expected);
 };
 
@@ -47,6 +47,30 @@ describe("predictMatch", () => {
 
   it("counts a double gameweek twice and a blank as nothing", () => {
     expect(run(squad(1, 1, 4), squad(101, 9, 4), gw(match(1, 1, 2), match(2, 3, 1)))).toMatchObject({ home: 88, away: 0 });
+  });
+});
+
+describe("minutes and fixtures", () => {
+  const [p] = squad(1, 1, 4);
+  const g = gw(match(1, 1, 2));
+  const outlook = { event: 19, minutes: { "1": 225 }, games: { "1": 5 }, difficulty: { "1": [2, 4] as [number, number], "2": [5, 3] as [number, number] } };
+
+  it("takes off up to half for minutes, and 10% a step for difficulty", () => {
+    expect(minutesShare(p, outlook)).toBe(0.5);
+    // 4 points x 0.75 for half the minutes x 1.1 for an easy home game.
+    expect(expectedPerGame(mapOf([p]), g, null, outlook)(1)).toBeCloseTo(3.3, 6);
+    // The other side of the same match is hard.
+    expect(fixtureFactor({ ...p, teamId: 2 }, g, outlook)).toBeCloseTo(0.9, 6);
+  });
+
+  it("averages a double's two matches", () => {
+    expect(fixtureFactor(p, gw(match(1, 1, 2), match(2, 1, 3)), outlook)).toBeCloseTo((1.1 + 0.8) / 2, 6);
+  });
+
+  it("changes nothing without the data, or with another gameweek's", () => {
+    expect(expectedPerGame(mapOf([p]), g, null, null)(1)).toBe(4);
+    expect(expectedPerGame(mapOf([p]), g, null, { ...outlook, event: 18 })(1)).toBe(4);
+    expect(minutesShare(p, { ...outlook, games: {} })).toBe(1);
   });
 });
 

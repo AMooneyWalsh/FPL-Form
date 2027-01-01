@@ -107,7 +107,11 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - Live > Matches, any gameweek that hasn't kicked off: each card shows a predicted score, the predicted winner, the win chance, last five results and average. The "Next up" list shows the scores too. Owner's idea.
 - `shared/predict.ts`: best legal XI from each current squad on expected points (the real XI once the deadline passes). Same formula as the live win chance, plus FPL's chance of playing before the deadline. `/api/forecast` now also carries `next` (FPL's `ep_next`).
 - FPL's `ep_next` is just form x chance of playing (checked 31 Dec), so it knows nothing about opponents.
-- Backtest on GW6-18, using each week's own squads and only earlier results (injury flags weren't available): this formula called 60 of 89 decided matches. With fixture difficulty added at 10% a step it called 55, on points per game alone 50. Predicted totals ran about 4 points high (42.9 v 38.8), partly because of the missing injury flags. 89 matches is a small sample.
+- 1 Jan, owner's push: expected points now also allow for minutes (share of the club's last five finished gameweeks; nobody loses more than half) and FPL's fixture difficulty (10% a step from 3). Both come from `/api/outlook/{n}` (this gameweek or the next). `/api/fdr` can't be used: FPL drops a gameweek from it at the deadline. The live win chance uses the same numbers.
+- Backtest on GW6-18, using only earlier results: 2,615 player scores (owned players) and all 1,151 possible manager pairings a week. Player error fell in 12 of 13 gameweeks, the average miss on a manager's score went from 9.8 to 8.8, and average predicted totals from 42.9 to 39.3 (real 38.8). Winners called stayed level (59.8% to 59.9%).
+- **Don't judge a formula on our 89 real fixtures alone.** I first did, and wrongly told the owner fixture difficulty made it worse. Player error and all pairings are the fair tests. Caveats: FPL only gives today's difficulty ratings, and past injury flags weren't available.
+- Chances were overconfident (sides given 92% won 70% of the time), for the live bar too. `TRUST` in `shared/winchance.ts` now pulls each player towards a typical 3.5 points, only for the percentages. 0.55 came out between 0.45 and 0.65 whichever week was left out of the test.
+- The average on the cards covers the same last five matches as the chips.
 - Only the next gameweek can be opened, because FPL has no forecast beyond it.
 
 ### Bugs and UX fixes from the December review (15 Dec, `docs/review-2026-12.md`)

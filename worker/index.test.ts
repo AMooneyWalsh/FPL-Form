@@ -249,6 +249,22 @@ describe("live route", () => {
     });
   }
 
+  it("serves recent minutes and match difficulty for the predictions", async () => {
+    upstream.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path.endsWith("/game")) return new Response(JSON.stringify({ current_event: 7, current_event_finished: false }));
+      if (path.endsWith("fixtures/?event=8")) return new Response(JSON.stringify([{ id: 71, team_h_difficulty: 2, team_a_difficulty: 4 }]));
+      if (/event\/\d+\/live$/.test(path)) return new Response(JSON.stringify(live));
+      return new Response("nope", { status: 404 });
+    });
+    const env = makeEnv();
+    const body = (await (await get("/api/outlook/8", env)).json()) as { data: unknown };
+    // Gameweek 7 is still on, so the last five finished are 2 to 6.
+    expect(body.data).toEqual({ event: 8, minutes: { "5": 450 }, games: { "1": 5, "2": 5 }, difficulty: { "71": [2, 4] } });
+    expect(upstream.mock.calls.some(([u]) => String(u).endsWith("event/7/live"))).toBe(false);
+    expect((await get("/api/outlook/6", env)).status).toBe(404);
+  });
+
   it("returns trimmed live data with every manager's lineup", async () => {
     fakeFpl({ current_event: 6, current_event_finished: false }, () =>
       new Response(JSON.stringify({ picks: [{ element: 5, position: 1, multiplier: 1 }], subs: [] })),

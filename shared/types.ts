@@ -187,6 +187,17 @@ export interface Forecast {
   next?: { event: number; points: Record<string, number> };
 }
 
+/** What the predictions need beyond form: who has been playing lately, and how hard this gameweek's matches are. */
+export interface GameweekOutlook {
+  event: number;
+  /** Minutes each player has played over the last few finished gameweeks, by FPL player id. Nobody on 0. */
+  minutes: Record<string, number>;
+  /** Matches each club played over the same gameweeks, by club id. */
+  games: Record<string, number>;
+  /** FPL's 1 to 5 difficulty for [home, away], by fixture id. */
+  difficulty: Record<string, [number, number]>;
+}
+
 /** An upcoming Premier League match, from bootstrap-static. */
 export interface UpcomingFixture {
   event: number;
