@@ -4168,6 +4168,7 @@ main section {
 }
 
 .pt-edge-bars > span {
+  position: relative;
   display: flex;
   height: 8px;
   overflow: hidden;
@@ -4189,6 +4190,15 @@ main section {
 
 .pt-edge-bars i.behind {
   opacity: 0.45;
+}
+
+/* Where the expected points were, against the points scored. */
+.pt-edge-bars b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
 }
 
 .pt-pairs {
@@ -4359,10 +4369,67 @@ main section {
   font-variant-numeric: tabular-nums;
 }
 
-.pt-token > span:last-child {
+.pt-token > .pt-token-name {
   max-width: 100%;
   overflow: hidden;
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Expected points, small under the real ones. */
+.xp {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.lv-row-pts {
+  text-align: right;
+}
+
+.lv-xp {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-token-xp {
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+.pt-why .pt-why-scored {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--line);
+}
+
+.pt-why-link,
+.lv-row-link {
+  display: inline-block;
+  padding: var(--sp-2) 0;
+  font-size: var(--fs-sm);
+}
+
+.lv-row-link {
+  margin-left: 34px;
+}
+
+/* The switch's own padding is enough. */
+.pt .lv-lineups {
+  padding: 0;
+}
+
+.pt-view > .pt-note:first-child {
+  margin: 0 var(--sp-1) var(--sp-2);
 }

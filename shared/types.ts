@@ -198,6 +198,17 @@ export interface GameweekOutlook {
   difficulty: Record<string, [number, number]>;
 }
 
+/** What one gameweek's prediction was made from, frozen just before its deadline (worker/predictions.ts). */
+export interface PredictionSnapshot {
+  event: number;
+  /** Worked out afterwards from earlier gameweeks' results, so some injury news is missing. */
+  rebuilt: boolean;
+  /** [form, points per game, chance of playing 0-100 or null for no doubt] by FPL player id. */
+  players: Record<string, [number, number, number | null]>;
+  /** FPL's own expected points by player code. Nobody on 0. */
+  forecast: Record<string, number>;
+}
+
 /** An upcoming Premier League match, from bootstrap-static. */
 export interface UpcomingFixture {
   event: number;

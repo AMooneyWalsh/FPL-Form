@@ -262,7 +262,20 @@ describe("live route", () => {
     // Gameweek 7 is still on, so the last five finished are 2 to 6.
     expect(body.data).toEqual({ event: 8, minutes: { "5": 450 }, games: { "1": 5, "2": 5 }, difficulty: { "71": [2, 4] } });
     expect(upstream.mock.calls.some(([u]) => String(u).endsWith("event/7/live"))).toBe(false);
-    expect((await get("/api/outlook/6", env)).status).toBe(404);
+    expect((await get("/api/outlook/9", env)).status).toBe(404);
+  });
+
+  it("serves a saved prediction, and says so when there isn't one", async () => {
+    const rows = [
+      { part: "forecast", saved_at: "a", rebuilt: 0, data: '{"50":4.5}' },
+      { part: "players", saved_at: "b", rebuilt: 0, data: '{"5":[3,4,null]}' },
+    ];
+    const db = { prepare: () => ({ bind: (_s: string, n: number) => ({ all: async () => ({ results: n === 7 ? rows : [] }) }) }) };
+    const env = { ...makeEnv(), PREDICTIONS: db as unknown as D1Database };
+    const body = (await (await get("/api/prediction/7", env)).json()) as { data: unknown };
+    expect(body.data).toEqual({ event: 7, rebuilt: false, players: { "5": [3, 4, null] }, forecast: { "50": 4.5 } });
+    expect((await get("/api/prediction/3", env)).status).toBe(404);
+    expect((await get("/api/prediction/7", makeEnv())).status).toBe(404);
   });
 
   it("returns trimmed live data with every manager's lineup", async () => {

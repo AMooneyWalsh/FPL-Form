@@ -40,7 +40,7 @@ League ids run to about 175,000. In a random 400: 44% don't exist, 8% never draf
 
 - GitHub turns scheduled workflows off after 60 days without commits to the repo (likely over the summer). Fix: run it from the Actions tab, or add a Cloudflare cron that triggers it.
 - Each August: change `SEASON` in `wrangler.jsonc` (the crawler reads it from there) and the state starts afresh.
-- D1 size: roughly 1 GB a season for this. The free plan has 5 GB.
+- D1 size: roughly 1 GB a season for this. The free plan has 500 MB per database (5 GB per account), and `drafty-archive` hit that on 22 Dec 2026: nothing new has been saved since. See "Limits" in `docs/archive.md`.
 
 ## Still to build (the pages)
 

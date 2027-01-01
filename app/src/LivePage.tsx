@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   bonusTable,
   defconTable,
@@ -25,18 +25,18 @@ import {
 } from "../../shared/live";
 import { matchCard, predictionCard, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
-import type { Envelope, Forecast, GameweekOutlook, Player, TeamSheets } from "../../shared/types";
+import type { Envelope, Forecast, GameweekOutlook, PredictionSnapshot, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
 import { ordinal } from "../../shared/recap";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
-import { PredictedTeams, type PredictedSide } from "./PredictedTeams";
+import { PredictedTeams, type PredictedSide, type TeamPlayer } from "./PredictedTeams";
 import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
-import { expectedPerGame, explainPoints, predictMatch, projectedSquad, type PredictedPlayer, type Prediction } from "../../shared/predict";
+import { atDeadline, expectedPerGame, explainPoints, predictMatch, projectedSquad, type PredictedPlayer, type Prediction } from "../../shared/predict";
 import { scores } from "../../shared/results";
 import { asPercents, winChance, type ExpectedPerGame, type WinChance } from "../../shared/winchance";
 
@@ -72,6 +72,40 @@ interface Ctx {
   /** Recent minutes and match difficulty, for the same. */
   outlook: GameweekOutlook | null;
   forecastLoading: boolean;
+  /** For a gameweek past its deadline: what its prediction was made from, if it was saved. */
+  then: Then | null;
+}
+
+/** Everything a prediction needs, as it stood at the deadline. */
+interface Then {
+  data: LeagueData;
+  forecast: Forecast;
+  outlook: GameweekOutlook;
+  rebuilt: boolean;
+}
+
+/** Where someone was on this page when they opened a player's, so Back brings them to the same spot. */
+interface Place {
+  gw: number | null;
+  y: number;
+  cards: Record<string, boolean>;
+  /** The card they were in, and how far down the screen its top was. */
+  card?: string;
+  top?: number;
+}
+const savedPlace = (): Place | undefined => (window.history.state as { live?: Place } | null)?.live;
+
+/** Each card's own state if we're coming back to it, otherwise how it normally starts. */
+function useOpen(key: string, usual: boolean) {
+  return useState(() => savedPlace()?.cards[key] ?? usual);
+}
+
+function rememberPlace(e: MouseEvent, gw: number | null) {
+  if (!(e.target as Element).closest?.('a[href^="#/player/"]')) return;
+  const cards = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-card]")].map((el) => [el.dataset.card!, el.getAttribute("aria-expanded") === "true"]));
+  const head = (e.target as Element).closest("article")?.querySelector<HTMLElement>("[data-card]");
+  const place: Place = { gw, y: window.scrollY, cards, card: head?.dataset.card, top: head?.getBoundingClientRect().top };
+  window.history.replaceState({ ...window.history.state, live: place }, "");
 }
 
 export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: number | null; view: LiveView }) {
@@ -79,7 +113,12 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   const hasNext = data.league.matches.some((m) => m.event === current + 1);
   const last = hasNext ? current + 1 : current;
   // null = follow FPL's current gameweek, which moves on at each deadline.
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(() => savedPlace()?.gw ?? null);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => rememberPlace(e, picked);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [picked]);
   const event = picked !== null && picked >= 1 && picked <= last ? picked : current;
   const isCurrent = event === current;
   const live = useApi<Envelope<LiveGameweek>>(event >= 1 ? `/api/live/${event}` : null, isCurrent ? 30 : 3600);
@@ -94,6 +133,19 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   const outlookEvent = showNext ? event + 1 : event;
   const outlook = useApi<Envelope<GameweekOutlook>>(wantForecast ? `/api/outlook/${outlookEvent}` : null, 3600);
   const outlookReady = outlook.status === "ready" && outlook.value.data.event === outlookEvent;
+  // Once the deadline has gone, expected points come from the numbers saved then, as form moves with every match.
+  const locked = event >= 1 && event <= current;
+  const snap = useApi<Envelope<PredictionSnapshot>>(locked ? `/api/prediction/${event}` : null, 3600);
+  const sameOutlook = wantForecast && outlookEvent === event;
+  const own = useApi<Envelope<GameweekOutlook>>(locked && !sameOutlook ? `/api/outlook/${event}` : null, 3600);
+  const thenOutlook = sameOutlook ? outlook : own;
+  const snapData = locked && snap.status === "ready" && snap.value.data.event === event ? snap.value.data : null;
+  const thenOutlookData = thenOutlook.status === "ready" && thenOutlook.value.data.event === event ? thenOutlook.value.data : null;
+  const then = useMemo((): Then | null => {
+    if (!snapData || !thenOutlookData) return null;
+    const { players, forecast } = atDeadline(data.players, snapData);
+    return { data: { ...data, players }, forecast, outlook: thenOutlookData, rebuilt: snapData.rebuilt };
+  }, [data, snapData, thenOutlookData]);
 
   if (current < 1) return <p className="notice">The season hasn't started yet. Live scores appear here from gameweek 1.</p>;
   return (
@@ -109,7 +161,8 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
           sheets={wantSheets && sheets.status === "ready" ? sheets.value.data : null}
           forecast={forecast.status === "ready" ? forecast.value.data : null}
           outlook={outlookReady ? outlook.value.data : null}
-          forecastLoading={wantForecast && (forecast.status === "loading" || (!outlookReady && outlook.status !== "error"))}
+          forecastLoading={(wantForecast && (forecast.status === "loading" || (!outlookReady && outlook.status !== "error"))) || (locked && (snap.status === "loading" || (snap.status === "ready" && thenOutlook.status === "loading")))}
+          then={then}
           data={data}
           myTeam={myTeam}
           view={view}
@@ -176,6 +229,7 @@ function LiveView({
   forecast,
   outlook,
   forecastLoading,
+  then,
   data,
   myTeam,
   view,
@@ -186,6 +240,7 @@ function LiveView({
   forecast: Forecast | null;
   outlook: GameweekOutlook | null;
   forecastLoading: boolean;
+  then: Then | null;
   data: LeagueData;
   myTeam: number | null;
   view: LiveView;
@@ -209,8 +264,18 @@ function LiveView({
       forecast,
       outlook,
       forecastLoading,
+      then,
     };
-  }, [data, gw, myTeam, sheets, forecast, outlook, forecastLoading]);
+  }, [data, gw, myTeam, sheets, forecast, outlook, forecastLoading, then]);
+
+  // Back from a player's page: the same spot, once everything that changes the page's height has loaded.
+  useEffect(() => {
+    const place = savedPlace();
+    if (!place || forecastLoading) return;
+    const head = place.card ? document.querySelector(`[data-card="${place.card}"]`) : null;
+    window.scrollTo(0, head ? window.scrollY + head.getBoundingClientRect().top - (place.top ?? 0) : place.y);
+    window.history.replaceState({ ...window.history.state, live: undefined }, "");
+  }, [forecastLoading]);
 
   return (
     <>
@@ -334,7 +399,7 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
                   const [a, b] = [toEntry(m.league_entry_1), toEntry(m.league_entry_2)].sort(
                     (x, y) => Number(y === myTeam) - Number(x === myTeam),
                   );
-                  const p = predictionFor({ home: null, away: null, homeEntry: a, awayEntry: b }, next, ctx);
+                  const p = predictionFor({ home: null, away: null, homeEntry: a, awayEntry: b }, next, { ...ctx, then: null });
                   return (
                     <li key={`${a}-${b}`} className={a === myTeam || b === myTeam ? "is-mine" : undefined}>
                       <span>
@@ -406,7 +471,8 @@ function mineOnLeft(m: LiveMatch, myTeam: number | null): LiveMatch {
 }
 
 function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: boolean }) {
-  const [open, setOpen] = useState(startOpen);
+  const card = `m${ctx.gw.event}-${Math.min(m.homeEntry, m.awayEntry)}`;
+  const [open, setOpen] = useOpen(card, startOpen);
   const { phase, myTeam } = ctx;
   const h = m.home?.score ?? null;
   const a = m.away?.score ?? null;
@@ -416,9 +482,10 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
   const decided = isDecided(m, phase);
   const final = gwConfirmed(ctx);
   const prediction = useMemo(() => (phase === "upcoming" ? predictionFor(m, ctx.gw, ctx) : null), [m, ctx, phase]);
+  const expected = useMemo(() => (phase === "upcoming" ? null : expectedTotals(m, ctx)), [m, ctx, phase]);
   return (
     <article className={`card match ${isMine ? "mine-card" : ""}`}>
-      <button className="lv-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className="lv-head" data-card={card} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <MatchSide entry={m.homeEntry} squad={m.home} ctx={ctx} />
         <span className="lv-score">
           {phase === "upcoming" ? (
@@ -428,6 +495,13 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
               <span>{h ?? "–"}</span>
               <span className="muted">–</span>
               <span>{a ?? "–"}</span>
+            </span>
+          )}
+          {expected && (
+            <span className="lv-xp" title="Expected points at the deadline">
+              <span>{expected.home.toFixed(1)}</span>
+              <span>xP</span>
+              <span>{expected.away.toFixed(1)}</span>
             </span>
           )}
           {/* Once neither side has anyone left to play, W/L next to the score.
@@ -464,7 +538,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
         </div>
       )}
       {open && prediction && <PredictedMatch m={m} p={prediction} ctx={ctx} />}
-      {open && !prediction && m.home && m.away && <Lineups home={m.home} away={m.away} ctx={ctx} />}
+      {open && !prediction && m.home && m.away && (expected ? <PlayedMatch home={m.home} away={m.away} ctx={ctx} /> : <Lineups home={m.home} away={m.away} ctx={ctx} />)}
       {open && !prediction && !(m.home && m.away) && (
         // Before the deadline: the squads as they stand now (FPL only reveals who starts at the deadline).
         ctx.gw.event >= ctx.data.game.current_event ? (
@@ -487,7 +561,9 @@ function expectedFor({ data, gw, forecast, outlook }: Ctx): ExpectedPerGame {
  * Who should win a match that hasn't started. Uses the real XIs once the
  * deadline has passed, otherwise each squad's best XI on expected points.
  */
-function predictionFor(m: LiveMatch, gw: LiveGameweek, { data, forecast, outlook, forecastLoading }: Ctx): Prediction | null {
+function predictionFor(m: LiveMatch, gw: LiveGameweek, ctx: Ctx): Prediction | null {
+  const { forecastLoading } = ctx;
+  const { data, forecast, outlook } = ctx.then ?? ctx;
   // Wait for all the numbers, so the score doesn't change a moment after they appear.
   if (forecastLoading || gw.fixtures.length === 0) return null;
   const expected = expectedPerGame(data.players, gw, forecast, outlook);
@@ -500,7 +576,8 @@ function predictionFor(m: LiveMatch, gw: LiveGameweek, { data, forecast, outlook
 
 /** Both teams behind a predicted score: the XI we counted, and the rest of each squad. */
 function PredictedMatch({ m, p, ctx }: { m: LiveMatch; p: Prediction; ctx: Ctx }) {
-  const { data, gw, forecast, outlook } = ctx;
+  const { gw } = ctx;
+  const { data, forecast, outlook } = ctx.then ?? ctx;
   const expected = useMemo(() => expectedPerGame(data.players, gw, forecast, outlook), [data, gw, forecast, outlook]);
   const side = (entry: number, squad: LiveSquad | null, xi: PredictedPlayer[]): PredictedSide => {
     const counted = new Set(xi.map((x) => x.element));
@@ -524,13 +601,66 @@ function PredictedMatch({ m, p, ctx }: { m: LiveMatch; p: Prediction; ctx: Ctx }
       home={side(m.homeEntry, m.home, p.homeXi)}
       away={side(m.awayEntry, m.away, p.awayXi)}
       note={m.home && m.away ? "The teams they picked." : "The best XI each squad could field. Real teams show after the deadline."}
-      why={(el) => {
-        const player = data.players.get(el);
-        return player ? explainPoints(player, data.players, gw, forecast, outlook, (id) => ctx.clubs.get(id)?.short ?? "?") : null;
-      }}
-      shirt={(x) => <Shirt teamId={x.teamId} gk={x.position === "GKP"} ctx={ctx} />}
-      news={(x) => <SheetTag p={x} ctx={ctx} />}
-      kickoff={(iso) => formatKickoff(iso, true)}
+      {...teamPieces(ctx)}
+    />
+  );
+}
+
+/** What PredictedTeams needs from this page to draw and explain a player. */
+function teamPieces(ctx: Ctx) {
+  const { data, forecast, outlook } = ctx.then ?? ctx;
+  return {
+    why: (el: number) => {
+      const player = data.players.get(el);
+      return player ? explainPoints(player, data.players, ctx.gw, forecast, outlook, (id) => ctx.clubs.get(id)?.short ?? "?") : null;
+    },
+    shirt: (x: Player) => <Shirt teamId={x.teamId} gk={x.position === "GKP"} ctx={ctx} />,
+    news: (x: Player) => <SheetTag p={x} ctx={ctx} />,
+    kickoff: (iso: string) => formatKickoff(iso, true),
+  };
+}
+
+/** Each player's expected points at the deadline, over all his matches this gameweek. Null if they weren't saved. */
+function expectedAtDeadline({ then, gw }: Ctx): ((p: LivePlayer) => number) | null {
+  if (!then) return null;
+  const perGame = expectedPerGame(then.data.players, gw, then.forecast, then.outlook);
+  return (p) => perGame(p.element) * gamesOf(p.teamId, gw).length;
+}
+
+/** What each side was expected to score with the XI they picked. */
+function expectedTotals(m: LiveMatch, ctx: Ctx): { home: number; away: number } | null {
+  const xp = expectedAtDeadline(ctx);
+  if (!xp || !m.home || !m.away) return null;
+  const sum = (s: LiveSquad) => s.players.filter((p) => p.slot <= ctx.data.rules.play).reduce((n, p) => n + xp(p), 0);
+  return { home: sum(m.home), away: sum(m.away) };
+}
+
+/** A match under way or finished: points against what was expected, in the same three views as a prediction. */
+function PlayedMatch({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ctx: Ctx }) {
+  const xp = expectedAtDeadline(ctx)!;
+  const side = (s: LiveSquad): PredictedSide => {
+    const players = [...s.players].sort((a, b) => a.slot - b.slot);
+    const show = (p: LivePlayer): TeamPlayer => ({ element: p.element, points: xp(p), scored: p.status === "to-play" && p.points === 0 ? null : p.points });
+    return {
+      name: ctx.data.labels.get(s.entryId) ?? "Someone",
+      xi: players.filter((p) => p.slot <= ctx.data.rules.play).map(show),
+      counting: players.filter((p) => p.counts).map(show),
+      bench: players.filter((p) => !p.counts).map(show),
+    };
+  };
+  return (
+    <PredictedTeams
+      data={ctx.then!.data}
+      home={side(home)}
+      away={side(away)}
+      note={`xP is expected points at the deadline${ctx.then!.rebuilt ? ", worked out afterwards, so it can miss injury news" : ""}.`}
+      lineups={
+        <>
+          <p className="hint pt-note">Points, with expected points (xP) small underneath.</p>
+          <Lineups home={home} away={away} ctx={ctx} />
+        </>
+      }
+      {...teamPieces(ctx)}
     />
   );
 }
@@ -912,6 +1042,7 @@ function PlayerRow({ p, squad, bench, groupEnd, ctx }: { p: LivePlayer; squad: L
         : blank
         ? { cls: "out", text: ctx.phase === "done" ? "Didn't play, no sub could come on" : "Didn't play, no sub available yet" }
         : null;
+  const xp = expectedAtDeadline(ctx);
   const benchNo = bench ? (p.position === "GKP" ? "GK" : String(p.slot - ctx.data.rules.play - 1)) : null;
   return (
     <div className={`lv-row ${!p.counts ? (bench ? "benched" : "off") : ""} ${p.status} ${groupEnd ? "group-end" : ""}`} role="cell">
@@ -928,9 +1059,25 @@ function PlayerRow({ p, squad, bench, groupEnd, ctx }: { p: LivePlayer; squad: L
           <FixtureLines teamId={p.teamId} ctx={ctx} />
         </span>
         {/* A dash, not 0, for someone whose match hasn't started: he hasn't blanked yet. */}
-        <span className="lv-row-pts">{p.status === "to-play" && p.points === 0 ? "–" : p.points}</span>
+        <span className="lv-row-pts">
+          {p.status === "to-play" && p.points === 0 ? "–" : p.points}
+          {/* No "xP" here: half a phone is too narrow for it. The note above the line-ups says what it is. */}
+          {xp && (
+            <span className="xp" title="Expected points">
+              <span className="sr-only">expected </span>
+              {xp(p).toFixed(1)}
+            </span>
+          )}
+        </span>
       </button>
-      {open && <Breakdown p={p} />}
+      {open && (
+        <>
+          <Breakdown p={p} />
+          <a className="link lv-row-link" href={`#/player/${p.element}`}>
+            {player?.name ?? "Player"}'s page ›
+          </a>
+        </>
+      )}
     </div>
   );
 }
@@ -1022,7 +1169,7 @@ function PerformerList({ title, rows, ctx, empty }: { title: string; rows: Perfo
             <li key={r.element} className={r.entryId === ctx.myTeam ? "is-mine" : undefined}>
               <Shirt teamId={player?.teamId ?? 0} gk={player?.position === "GKP"} ctx={ctx} />
               <span className="lv-perf-name">
-                {player?.name}
+                <PlayerName id={r.element} data={ctx.data} detail={false} />
                 <span className="player-meta">
                   {" "}
                   <Manager id={r.entryId} data={ctx.data} />
@@ -1371,7 +1518,7 @@ function FixtureCard({
   impacts: { home: Impact[]; away: Impact[] };
   startOpen: boolean;
 }) {
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useOpen(`f${f.id}`, startOpen);
   const live = fxState(f) === "live";
   const side = (teamId: number, right?: boolean) => (
     <span className={`lv-fx-side ${right ? "right" : ""}`}>
@@ -1390,7 +1537,7 @@ function FixtureCard({
     .join(" · ");
   return (
     <article className={`card lv-fx ${live ? "is-live" : ""}`}>
-      <button className="fold-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!hasReport}>
+      <button className="fold-btn" data-card={`f${f.id}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} disabled={!hasReport}>
         <span className="lv-fx-top">
           {side(f.teamH)}
           <span className="lv-fx-mid">
@@ -1549,7 +1696,7 @@ function UnownedLine({ list, ctx }: { list: Impact[]; ctx: Ctx }) {
       <span className="lv-imp-others-label">Unowned</span>
       {others.map((i) => (
         <span key={i.element} className="lv-imp-other">
-          {ctx.data.players.get(i.element)?.name ?? i.element} <Badges i={i} />
+          <PlayerName id={i.element} data={ctx.data} detail={false} /> <Badges i={i} />
         </span>
       ))}
     </p>

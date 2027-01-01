@@ -6,6 +6,7 @@ import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
 import { archiveStatus, runArchive } from "./archive";
+import { readPrediction, savePrediction } from "./predictions";
 import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, Forecast, GameweekOutlook, SquadRules, UpcomingFixture } from "../shared/types";
 
 export interface Env {
@@ -17,6 +18,8 @@ export interface Env {
   LAST_GOOD?: KVNamespace;
   /** Optional: the season archive (D1). The timed job does nothing without it. See docs/archive.md. */
   DB?: D1Database;
+  /** Optional: what each prediction was made from (D1). See docs/predictions.md. */
+  PREDICTIONS?: D1Database;
   /** e.g. "2026-27": labels the archive's rows. Changes every season with LEAGUE_ID. */
   SEASON?: string;
   ASSETS: Fetcher;
@@ -83,9 +86,16 @@ export function resetCachesForTests() {
   lastKvWrite.clear();
 }
 
+/** The same text as in wrangler.jsonc "triggers". */
+const PREDICTION_CRON = "5-55/10 * * * *";
+
 export default {
   /** Every 10 minutes (wrangler.jsonc "triggers"): save what FPL has into the archive. */
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === PREDICTION_CRON) {
+      ctx.waitUntil(savePrediction(env).then((r) => console.log(`prediction ${r}`)));
+      return;
+    }
     ctx.waitUntil(runArchive(env).then((r) => console.log(`archive ${r}`)));
   },
 
@@ -127,6 +137,10 @@ export default {
     const outlookMatch = /^outlook\/(\d{1,2})$/.exec(name);
     if (outlookMatch) {
       return serveOutlook(Number(outlookMatch[1]), env, ctx);
+    }
+    const predictionMatch = /^prediction\/(\d{1,2})$/.exec(name);
+    if (predictionMatch) {
+      return servePrediction(Number(predictionMatch[1]), env);
     }
     const sheetsMatch = /^teamsheets\/(\d{1,2})$/.exec(name);
     if (sheetsMatch) {
@@ -231,6 +245,17 @@ async function servePoints(event: number, env: Env, ctx: ExecutionContext): Prom
   });
 }
 
+/** What a gameweek's prediction was made from, frozen before its deadline. */
+async function servePrediction(event: number, env: Env): Promise<Response> {
+  try {
+    const p = await readPrediction(env, event);
+    if (!p) return json({ error: "No prediction was saved for that gameweek." }, 404, 300);
+    return new Response(`{"data":${p.body},"fetchedAt":${JSON.stringify(p.savedAt)},"stale":false}`, { headers: headers(300) });
+  } catch {
+    return json({ error: "Couldn't read the predictions." }, 502);
+  }
+}
+
 /** How many finished gameweeks count as "lately" for a player's minutes. */
 const RECENT_WEEKS = 5;
 
@@ -245,8 +270,8 @@ async function serveOutlook(event: number, env: Env, ctx: ExecutionContext): Pro
     const game = JSON.parse(
       (await cached(`${env.LEAGUE_ID}:game`, ROUTES.game.ttl, env, ctx, () => fetchUpstream("game"))).value.body,
     ) as GameStatus;
-    if (event < 1 || event < game.current_event || event > game.current_event + 1) {
-      throw new NotFound("Only this gameweek and the next one.");
+    if (event < 1 || event > game.current_event + 1) {
+      throw new NotFound("No numbers for that gameweek yet.");
     }
     const last = Math.min(event - 1, game.current_event_finished ? game.current_event : game.current_event - 1);
     const weeks = Array.from({ length: RECENT_WEEKS }, (_, i) => last - i).filter((n) => n >= 1);

@@ -22,6 +22,7 @@ export type PageId = (typeof SITE)[number]["id"];
  * only the first few are shown.
  */
 export const WHATS_NEW: { date: string; text: string; href?: string }[] = [
+  { date: "1 Jan", text: "Expected v actual points on live and past matches, and links to every player's page", href: "#/live/matches" },
   { date: "1 Jan", text: "Open a predicted match to see every player's expected points", href: "#/live/matches" },
   { date: "1 Jan", text: "Predictions now allow for minutes and how hard the fixture is", href: "#/live/matches" },
   { date: "31 Dec", text: "Predicted scores and winners for the next gameweek, with pictures to share", href: "#/live/matches" },

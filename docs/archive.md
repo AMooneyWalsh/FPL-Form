@@ -21,7 +21,8 @@ The owner asked (15 Dec 2026) for "a database of every possible piece of data we
 
 ## Limits (free plan)
 
-- D1: 5 GB, 100k rows written a day. A season is roughly 0.5 GB, mostly `player_days`.
+- **Full since 22 Dec 2026.** The free plan allows 500 MB per database (5 GB is for the whole account). `drafty-archive` reached 534 MB and every write since has failed with "Exceeded maximum DB size". Nearly all of it is the every-league data (`world_*`); ours is a small part. Needs the owner's decision: move our archive to its own database, or trim the every-league data. Check `/api/archive` for `failedLastDay`.
+- D1: 500 MB per database, 5 GB in all, 100k rows written a day. A season is roughly 0.5 GB, mostly `player_days`.
 - 50 outgoing requests per run: the biggest job (history) uses 41 with the core feeds.
 - 10 ms CPU per run. Parsing the biggest files (1.8 MB) is near that; one job a run keeps it down. If runs start failing with CPU errors in `/api/archive`, move `players` to a lighter copy or the $5 plan.
 
