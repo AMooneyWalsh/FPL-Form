@@ -21,8 +21,9 @@ The owner asked (15 Dec 2026) for "a database of every possible piece of data we
 
 ## Limits (free plan)
 
-- **Full since 22 Dec 2026.** The free plan allows 500 MB per database (5 GB is for the whole account). `drafty-archive` reached 534 MB and every write since has failed with "Exceeded maximum DB size". Nearly all of it is the every-league data (`world_*`); ours is a small part. Needs the owner's decision: move our archive to its own database, or trim the every-league data. Check `/api/archive` for `failedLastDay`.
-- D1: 500 MB per database, 5 GB in all, 100k rows written a day. A season is roughly 0.5 GB, mostly `player_days`.
+- D1: 500 MB per database, 5 GB and 100k rows written a day across the account. At 500 MB every write fails ("Exceeded maximum DB size").
+- That happened on 22 Dec 2026, when this shared `drafty-archive` with the every-league data. On 1 Jan 2027 our 14 tables were copied to `drafty-our-league` (binding `DB`), every row checked against the original. The old copies are still in `drafty-archive` and nothing uses them. Missed for good: daily `player_days`, injury news changes and live snapshots from 22 Dec to 1 Jan. Gameweeks, moves and trades are still on FPL, so the job catches those up.
+- It was 48 MB on 1 Jan and grows about 2.5 MB a day, nearly all `player_days`, so roughly 420 MB by the end of the season. `/api/archive` shows `databaseBytes` and `failedLastDay`. If it gets near 500 MB, `player_days` can be thinned: the daily `main-bootstrap` snapshot holds the same numbers compressed.
 - 50 outgoing requests per run: the biggest job (history) uses 41 with the core feeds.
 - 10 ms CPU per run. Parsing the biggest files (1.8 MB) is near that; one job a run keeps it down. If runs start failing with CPU errors in `/api/archive`, move `players` to a lighter copy or the $5 plan.
 
@@ -32,12 +33,12 @@ The full catch-up was run locally with `wrangler dev --test-scheduled` and a loc
 
 ## Setup (once)
 
-1. Cloudflare dashboard, Storage & Databases, D1 SQL Database, Create, name `drafty-archive`.
-2. Added to `wrangler.jsonc` on 15 Dec 2026 (database `drafty-archive`): `"d1_databases": [{ "binding": "DB", "database_name": "drafty-archive", "database_id": "<id>" }]`. The tables are made by the first run.
+1. Cloudflare dashboard, Storage & Databases, D1 SQL Database, Create. Ours is `drafty-our-league`.
+2. Add it to `d1_databases` in `wrangler.jsonc` with binding `DB`. The tables are made by the first run.
 
 ## Each August
 
-Change `SEASON` with `LEAGUE_ID`. Old seasons stay in the same tables.
+Change `SEASON` with `LEAGUE_ID`, and make a new database for the new season (a second one won't fit in 500 MB). Keep the old one bound under another name so old seasons can still be read.
 
 ## Still to build
 

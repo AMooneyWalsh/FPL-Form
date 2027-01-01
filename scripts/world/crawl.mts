@@ -197,7 +197,7 @@ function writtenToday(day: string): number {
 }
 
 /**
- * Rows written to the database today by everything (Cloudflare's own count,
+ * Rows written today across all our databases, as they share one daily limit (Cloudflare's own count,
  * a few minutes behind). null if the token can't read analytics.
  */
 let cloudflareToday: number | null = null;
@@ -205,10 +205,9 @@ let analyticsWarned = false;
 async function refreshCloudflareCount() {
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const db = /"database_id":\s*"([^"]+)"/.exec(readFileSync("wrangler.jsonc", "utf8"))?.[1];
-  if (D1_MODE !== "remote" || !token || !account || !db) return;
+  if (D1_MODE !== "remote" || !token || !account) return;
   const day = new Date().toISOString().slice(0, 10);
-  const gql = `{ viewer { accounts(filter: {accountTag: "${account}"}) { d1AnalyticsAdaptiveGroups(limit: 5, filter: {date: "${day}", databaseId: "${db}"}) { sum { rowsWritten } } } } }`;
+  const gql = `{ viewer { accounts(filter: {accountTag: "${account}"}) { d1AnalyticsAdaptiveGroups(limit: 5, filter: {date: "${day}"}) { sum { rowsWritten } } } } }`;
   try {
     const res = await fetch("https://api.cloudflare.com/client/v4/graphql", {
       method: "POST",

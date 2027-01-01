@@ -18,6 +18,8 @@ export interface Env {
   LAST_GOOD?: KVNamespace;
   /** Optional: the season archive (D1). The timed job does nothing without it. See docs/archive.md. */
   DB?: D1Database;
+  /** Optional: every other league's numbers (D1). See docs/world.md. */
+  WORLD?: D1Database;
   /** Optional: what each prediction was made from (D1). See docs/predictions.md. */
   PREDICTIONS?: D1Database;
   /** e.g. "2026-27": labels the archive's rows. Changes every season with LEAGUE_ID. */
@@ -175,9 +177,9 @@ export default {
  */
 /** Every-league stats from the GitHub collector (docs/world.md): counts, scores, adp, market, hot, profiles, records, season. */
 async function serveWorld(key: string, env: Env): Promise<Response> {
-  if (!env.DB) return json({ error: "No database" }, 503, 60);
+  if (!env.WORLD) return json({ error: "No database" }, 503, 60);
   try {
-    const row = await env.DB.prepare("SELECT data, updated_at FROM world_stats WHERE season = ? AND key = ?")
+    const row = await env.WORLD.prepare("SELECT data, updated_at FROM world_stats WHERE season = ? AND key = ?")
       .bind(env.SEASON ?? "unknown", key)
       .first<{ data: string; updated_at: string }>();
     if (!row) return json({ error: "Not collected yet" }, 404, 300);

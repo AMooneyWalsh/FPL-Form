@@ -23,9 +23,12 @@
   // The second one freezes predictions before each deadline (worker/predictions.ts), on its own run
   // because each run gets little CPU time.
   "triggers": { "crons": ["*/10 * * * *", "5-55/10 * * * *"] },
-  // The season archive database (created by the owner 15 Dec 2026). Tables are made by the first run.
+  // Three databases, as the free plan allows 500 MB each. DB is our league's season archive
+  // (worker/archive.ts). Tables are made by the first run.
   "d1_databases": [
-    { "binding": "DB", "database_name": "drafty-archive", "database_id": "77040294-9bf7-43f7-8078-f1c467edd4b9" },
+    { "binding": "DB", "database_name": "drafty-our-league", "database_id": "58e3961d-b2e0-4247-930b-7e1871cc2b8a" },
+    // Every other league's numbers, written by the nightly collector (docs/world.md).
+    { "binding": "WORLD", "database_name": "drafty-archive", "database_id": "77040294-9bf7-43f7-8078-f1c467edd4b9" },
     // What each gameweek's prediction was made from (worker/predictions.ts, docs/predictions.md).
     { "binding": "PREDICTIONS", "database_name": "drafty-predictions", "database_id": "2e804672-5228-4ecd-8349-eaadc9c0b298" }
   ],

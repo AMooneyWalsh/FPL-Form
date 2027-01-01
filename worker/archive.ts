@@ -425,6 +425,8 @@ export async function archiveStatus(env: ArchiveEnv): Promise<unknown> {
       season: env.SEASON ?? "unknown",
       rows: Object.fromEntries(tables.map((t, i) => [t, (counts[i].results[0] as { n: number }).n])),
       snapshotBytes: size,
+      /** The free plan stops all writes at 500 MB. */
+      databaseBytes: counts[0].meta.size_after,
       failedLastDay: failed?.n ?? 0,
       lastRuns: runs.results,
     };
