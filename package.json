@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc -p app && tsc -p worker",
+    "typecheck": "tsc -p app && tsc -p worker && tsc -p tests",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test && npm run build",
-    "deploy": "npm run build && wrangler deploy"
+    "check": "npm run typecheck && npm test && npm run cases -- --check && npm run build",
+    "deploy": "npm run build && wrangler deploy",
+    "cases": "node scripts/test-cases.mjs",
+    "browser": "npm run build && playwright test",
+    "looks": "npm run build && playwright test i-looks --update-snapshots",
+    "live-check": "playwright test -c playwright.live.config.ts"
   },
   "dependencies": {
     "react": "^19.3.0",
@@ -16,9 +20,13 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260930.2",
+    "@fontsource-variable/inter": "6.0.3",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "axe-core": "4.14.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
     "vitest": "^5.0.3",

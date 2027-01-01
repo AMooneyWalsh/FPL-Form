@@ -4,6 +4,7 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 
 ## Where things stand
 
+- **Tests (2 Jan 2027):** `docs/test-cases.md` lists everything the site must do. It writes itself from the tests in `tests/` (browser), `tests-live/` (the real site, every morning) and `shared/`, `worker/` (sums and server). Write the case before the fix. All 30 bugs from `docs/qa-2027-01-01.md` are fixed. Design findings: `docs/ux-test.md`.
 - Live site: https://draftyinhere.com (Cloudflare Workers Builds deploys `main`). Domain bought 9 Oct 2026 in the same Cloudflare account, auto-renews; attached via `routes` in `wrangler.jsonc`; www redirects to the bare name. The old workers.dev address still works.
 - All six steps of the original plan are built. Page map: `docs/architecture.md` > "Frontend pages". Worker routes: same doc > "Worker routes and caching".
 

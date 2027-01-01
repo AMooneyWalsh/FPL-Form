@@ -189,7 +189,7 @@ function WaiverOrder({ data, myTeam }: { data: LeagueData; myTeam: number | null
       <h2>Waiver order</h2>
       <p className="hint">
         {!next
-          ? "The order as FPL has it."
+          ? "The last order of the season. There are no more waivers."
           : settled
             ? `For the GW${next.event} waivers, which close ${closes}.`
             : `Reshuffled when GW${next.event - 1} finishes, before the GW${next.event} waivers close ${closes}.`}

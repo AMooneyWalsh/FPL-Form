@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { draftGrades, pickReports, squadOrigins } from "../../shared/draft";
 import { tradeLedger, tradeVerdicts, waiverRecord } from "../../shared/moves";
-import { fixtureLuck, headToHead, scores, streaks, type Score } from "../../shared/results";
+import { lastFinishedEvent, fixtureLuck, headToHead, scores, streaks, type Score } from "../../shared/results";
 import { slug, type ShareBlock, type ShareCard, type ShareStat } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
 import { Manager, OnThisPage, PlayerName, Pts, SectionHead, StatTile, type StatRank, useShownManager } from "./bits";
@@ -50,6 +50,8 @@ export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData
   const lastGw = data.seasons.gameweeks.at(-1);
   const squad = lastGw?.squads[id];
 
+  // In the squad today, including anyone dropped and signed again ("Kept" on Draft > Grades means never left).
+  const stillHere = data.draft.filter((c) => c.entry === id && data.owners.get(c.element) === id).length;
   return (
     <>
       <section>
@@ -164,7 +166,7 @@ export function ManagerPage({ id, data, myTeam }: { id: number; data: LeagueData
           <h2>Draft</h2>
           <p className="hint">
             Draft grade {ordinal(gradeRank)} of {grades.length}. The 15 picks have scored {grade.points} points, and{" "}
-            {grade.kept} are still in the squad. Best pick: <PlayerName id={grade.best.element} data={data} detail={false} />{" "}
+            {stillHere} {stillHere === 1 ? "is" : "are"} in the squad now. Best pick: <PlayerName id={grade.best.element} data={data} detail={false} />{" "}
             (#{grade.best.index}). Worst: <PlayerName id={grade.worst.element} data={data} detail={false} /> (#
             {grade.worst.index}).
           </p>
@@ -248,7 +250,8 @@ function allSummaries(data: LeagueData, ids: number[]): Map<number, Summary> {
     origins: squadOrigins(ids, data.seasons, { transactions: data.transactions, trades: data.trades, draft: data.draft }),
     ledger: tradeLedger(tradeVerdicts(data.trades, data.seasons, data.transactions), ids),
     waivers: waiverRecord(data.transactions, data.seasons, ids),
-    lineups: lineupTable(lineupWeeks(data.seasons.gameweeks, (el) => data.players.get(el)?.position, data.rules)),
+    // Finished weeks only, like Stats > Lineups and the other numbers here.
+    lineups: lineupTable(lineupWeeks(data.seasons.upTo(lastFinishedEvent(data.league)).gameweeks, (el) => data.players.get(el)?.position, data.rules)),
   };
   const out = new Map<number, Summary>();
   for (const id of ids) {
@@ -409,7 +412,7 @@ function SeasonSummary({
       <p className="hint">
         {round1(s.luck.value) === 0
           ? `${mine ? "Your" : "Their"} results have matched ${mine ? "your" : "their"} scores so far.`
-          : `${mine ? "You've" : "They've"} been ${luckWord}: ${s.luck.value > 0 ? "won" : "lost"} ${Math.abs(round1(s.luck.value))} more ${Math.abs(round1(s.luck.value)) === 1 ? "game" : "games"} than ${mine ? "your" : "their"} scores deserved.`}
+          : `${mine ? "You've" : "They've"} been ${luckWord}: ${Math.abs(round1(s.luck.value))} ${s.luck.value > 0 ? "more" : "fewer"} ${Math.abs(round1(s.luck.value)) === 1 ? "win" : "wins"} than ${mine ? "your" : "their"} scores deserved.`}
         {s.luck.luckyWins.length > 0 && ` Won with a below-average score in ${gws(s.luck.luckyWins)}.`}
         {s.luck.unluckyLosses.length > 0 && ` Lost with an above-average score in ${gws(s.luck.unluckyLosses)}.`}{" "}
         <a className="link" href="#/stats/luck">

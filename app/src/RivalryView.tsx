@@ -202,7 +202,7 @@ function Meetings({ r, data }: { r: Rivalry; data: LeagueData }) {
             : `${h.matches.length} ${h.matches.length === 1 ? "meeting" : "meetings"}${h.draws ? `, ${h.draws} drawn` : ""} · points ${h.aPoints}–${h.bPoints}`}
           {playingNow ? (
             <>
-              {` They're playing each other now, in GW${r.next}. `}
+              {`. They're playing each other now, in GW${r.next}. `}
               <a className="link" href="#/live/matches">
                 Live score
               </a>

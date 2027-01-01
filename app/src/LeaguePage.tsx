@@ -351,7 +351,7 @@ export function LuckView({ data, myTeam }: { data: LeagueData; myTeam: number | 
 
 function WeekStrip({ row }: { row: LuckRow }) {
   return (
-    <div className="weeks">
+    <div className="weeks" tabIndex={0} role="group" aria-label="Week by week">
       {row.weeks.map((w) => {
         const robbed = w.aboveMedian === true && w.result === "L";
         const jammy = w.aboveMedian === false && w.result === "W";

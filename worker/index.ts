@@ -5,6 +5,7 @@
 import { buildGameweek, type RawLive, type RawPicks } from "../shared/gameweek";
 import { toPointsBreakdown, type RawExplainLive } from "../shared/scoring";
 import { toLiveGameweek, type LivePicks, type RawLiveResponse } from "../shared/live";
+import { SECURITY_HEADERS } from "../shared/headers";
 import { archiveStatus, runArchive } from "./archive";
 import { readPrediction, savePrediction } from "./predictions";
 import type { GameStatus, TeamSheets, LeagueDetails, Player, PlayerMatch, PlayerSummary, PlayersPayload, Forecast, GameweekOutlook, SquadRules, UpcomingFixture } from "../shared/types";
@@ -82,10 +83,17 @@ interface Cached {
 // KV covers "FPL is down and this isolate is new", and finished gameweeks.
 const memory = new Map<string, Cached>();
 const lastKvWrite = new Map<string, number>();
+/**
+ * When each key last failed. For a few seconds after, everyone gets the saved
+ * copy (or the error) straight away, rather than each waiting for FPL to time out.
+ */
+const failures = new Map<string, { at: number; err: unknown }>();
+const RETRY_AFTER_MS = 15_000;
 
 export function resetCachesForTests() {
   memory.clear();
   lastKvWrite.clear();
+  failures.clear();
 }
 
 /** The same text as in wrangler.jsonc "triggers". */
@@ -103,73 +111,97 @@ export default {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (url.hostname.startsWith("www.")) {
-      url.hostname = url.hostname.slice(4);
+    // One secure address: no www, no plain http (bar running it on your own machine).
+    const www = url.hostname.startsWith("www.");
+    const plain = url.protocol === "http:" && !LOCAL.test(url.hostname);
+    if (www || plain) {
+      if (www) url.hostname = url.hostname.slice(4);
+      if (plain) url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    if (!url.pathname.startsWith("/api/")) {
-      return env.ASSETS.fetch(request);
-    }
-    if (request.method !== "GET") {
-      return json({ error: "Read only" }, 405);
-    }
-    const name = url.pathname.slice("/api/".length).replace(/\/$/, "");
-    if (name === "config") {
-      return json({ leagueId: Number(env.LEAGUE_ID), defaultEntryId: Number(env.DEFAULT_ENTRY_ID) }, 200, 300);
-    }
-    const worldMatch = /^world\/([a-z]+)$/.exec(name);
-    if (worldMatch) {
-      return serveWorld(worldMatch[1], env);
-    }
-    if (name === "archive") {
-      return json(await archiveStatus(env), 200, 60);
-    }
-    const gwMatch = /^gw\/(\d{1,2})$/.exec(name);
-    if (gwMatch) {
-      return serveGameweek(Number(gwMatch[1]), env, ctx);
-    }
-    const liveMatch = /^live\/(\d{1,2})$/.exec(name);
-    if (liveMatch) {
-      return serveLive(Number(liveMatch[1]), env, ctx);
-    }
-    const pointsMatch = /^points\/(\d{1,2})$/.exec(name);
-    if (pointsMatch) {
-      return servePoints(Number(pointsMatch[1]), env, ctx);
-    }
-    const outlookMatch = /^outlook\/(\d{1,2})$/.exec(name);
-    if (outlookMatch) {
-      return serveOutlook(Number(outlookMatch[1]), env, ctx);
-    }
-    const predictionMatch = /^prediction\/(\d{1,2})$/.exec(name);
-    if (predictionMatch) {
-      return servePrediction(Number(predictionMatch[1]), env);
-    }
-    const sheetsMatch = /^teamsheets\/(\d{1,2})$/.exec(name);
-    if (sheetsMatch) {
-      return serveTeamSheets(Number(sheetsMatch[1]), env, ctx);
-    }
-    const shirtMatch = /^shirt\/(\d{1,3})(_1)?$/.exec(name);
-    if (shirtMatch) {
-      return serveShirt(shirtMatch[1], !!shirtMatch[2], ctx);
-    }
-    const playerMatch = /^player\/(\d{1,4})$/.exec(name);
-    if (playerMatch) {
-      // Any league's players are the same, so the cache key leaves the league out.
-      const id = playerMatch[1];
-      return respond(() => cached(`player:${id}`, 10 * MINUTE, env, ctx, async () => trimPlayerSummary(await fetchUpstream(`element-summary/${id}`))));
-    }
-    const route = ROUTES[name];
-    if (!route) {
-      return json({ error: "Not found" }, 404);
-    }
-    return respond(() =>
-      cached(`${env.LEAGUE_ID}:${name}`, route.ttl, env, ctx, async () => {
-        const raw = await fetchUpstream(route.upstream(env));
-        return route.transform ? route.transform(raw) : raw;
-      }),
-    );
+    return secured(url.pathname.startsWith("/api/") ? await serveApi(request, url, env, ctx) : await servePage(request, url, env));
   },
 } satisfies ExportedHandler<Env>;
+
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+
+/** The site itself. Unknown addresses get the home page, except a missing file, which is a plain 404. */
+async function servePage(request: Request, url: URL, env: Env): Promise<Response> {
+  const res = await env.ASSETS.fetch(request);
+  const isFile = /\.[a-z0-9]+$/i.test(url.pathname) && !url.pathname.endsWith(".html");
+  if (isFile && (res.headers.get("content-type") ?? "").startsWith("text/html")) {
+    return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return res;
+}
+
+function secured(res: Response): Response {
+  // Copied, as headers on a cached or asset response can't be changed.
+  const out = new Response(res.body, res);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
+  return out;
+}
+
+async function serveApi(request: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (request.method !== "GET") {
+    return json({ error: "Read only" }, 405);
+  }
+  const name = url.pathname.slice("/api/".length).replace(/\/$/, "");
+  if (name === "config") {
+    return json({ leagueId: Number(env.LEAGUE_ID), defaultEntryId: Number(env.DEFAULT_ENTRY_ID) }, 200, 300);
+  }
+  const worldMatch = /^world\/([a-z]+)$/.exec(name);
+  if (worldMatch) {
+    return serveWorld(worldMatch[1], env);
+  }
+  if (name === "archive") {
+    return json(await archiveStatus(env), 200, 60);
+  }
+  const gwMatch = /^gw\/(\d{1,2})$/.exec(name);
+  if (gwMatch) {
+    return serveGameweek(Number(gwMatch[1]), env, ctx);
+  }
+  const liveMatch = /^live\/(\d{1,2})$/.exec(name);
+  if (liveMatch) {
+    return serveLive(Number(liveMatch[1]), env, ctx);
+  }
+  const pointsMatch = /^points\/(\d{1,2})$/.exec(name);
+  if (pointsMatch) {
+    return servePoints(Number(pointsMatch[1]), env, ctx);
+  }
+  const outlookMatch = /^outlook\/(\d{1,2})$/.exec(name);
+  if (outlookMatch) {
+    return serveOutlook(Number(outlookMatch[1]), env, ctx);
+  }
+  const predictionMatch = /^prediction\/(\d{1,2})$/.exec(name);
+  if (predictionMatch) {
+    return servePrediction(Number(predictionMatch[1]), env);
+  }
+  const sheetsMatch = /^teamsheets\/(\d{1,2})$/.exec(name);
+  if (sheetsMatch) {
+    return serveTeamSheets(Number(sheetsMatch[1]), env, ctx);
+  }
+  const shirtMatch = /^shirt\/(\d{1,3})(_1)?$/.exec(name);
+  if (shirtMatch) {
+    return serveShirt(shirtMatch[1], !!shirtMatch[2], ctx);
+  }
+  const playerMatch = /^player\/(\d{1,4})$/.exec(name);
+  if (playerMatch) {
+    // Any league's players are the same, so the cache key leaves the league out.
+    const id = playerMatch[1];
+    return respond(() => cached(`player:${id}`, 10 * MINUTE, env, ctx, async () => trimPlayerSummary(await playerSummary(id))));
+  }
+  const route = ROUTES[name];
+  if (!route) {
+    return json({ error: "Not found" }, 404);
+  }
+  return respond(() =>
+    cached(`${env.LEAGUE_ID}:${name}`, route.ttl, env, ctx, async () => {
+      const raw = await fetchUpstream(route.upstream(env));
+      return route.transform ? route.transform(raw) : raw;
+    }),
+  );
+}
 
 /**
  * Every player's points and every manager's squad for one gameweek. Past
@@ -470,7 +502,27 @@ async function serveTeamSheets(event: number, env: Env, ctx: ExecutionContext): 
   });
 }
 
+/** FPL answers 404 for a player it doesn't have, which isn't the same as being down. */
+async function playerSummary(id: string): Promise<string> {
+  try {
+    return await fetchUpstream(`element-summary/${id}`);
+  } catch (err) {
+    if (err instanceof UpstreamError && err.status === 404) throw new NotFound("No such player.");
+    throw err;
+  }
+}
+
 class NotFound extends Error {}
+
+/** FPL answered, but not with what we asked for. */
+class UpstreamError extends Error {
+  constructor(
+    readonly status: number,
+    path: string,
+  ) {
+    super(`HTTP ${status} for ${path}`);
+  }
+}
 
 interface Result {
   value: Cached;
@@ -497,9 +549,17 @@ async function cached(
   if (hit && now - hit.fetchedAt < life(hit) * 1000) {
     return { value: hit, stale: false, ttl: life(hit) };
   }
+  const fallBack = async (err: unknown): Promise<Result> => {
+    const fallback = hit ?? (await readKv(env, key));
+    if (fallback) return { value: fallback, stale: true, ttl: MINUTE };
+    throw err;
+  };
+  const failed = failures.get(key);
+  if (failed && now - failed.at < RETRY_AFTER_MS) return fallBack(failed.err);
   try {
     const fresh: Cached = permanent ? { body: await load(), fetchedAt: now, final: true } : { body: await load(), fetchedAt: now };
     memory.set(key, fresh);
+    failures.delete(key);
     if (env.LAST_GOOD && (permanent || now - (lastKvWrite.get(key) ?? 0) > KV_WRITE_INTERVAL_MS)) {
       lastKvWrite.set(key, now);
       ctx.waitUntil(env.LAST_GOOD.put(key, JSON.stringify(fresh)).catch(() => {}));
@@ -507,9 +567,8 @@ async function cached(
     return { value: fresh, stale: false, ttl: life(fresh) };
   } catch (err) {
     console.error(`Loading ${key} failed:`, err);
-    const fallback = hit ?? (await readKv(env, key));
-    if (fallback) return { value: fallback, stale: true, ttl: MINUTE };
-    throw err;
+    failures.set(key, { at: now, err });
+    return fallBack(err);
   }
 }
 
@@ -539,6 +598,8 @@ async function serveShirt(code: string, keeper: boolean, ctx: ExecutionContext):
   if (hit) return hit;
   try {
     const res = await fetch(src, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    // Only "there's no such shirt" is worth remembering; anything else may be a blip.
+    if (!res.ok && res.status !== 404) return json({ error: "No shirt" }, 502);
     if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) {
       return json({ error: "No shirt" }, 404, 3600);
     }
@@ -548,7 +609,7 @@ async function serveShirt(code: string, keeper: boolean, ctx: ExecutionContext):
     if (cache) ctx.waitUntil(cache.put(key, out.clone()));
     return out;
   } catch {
-    return json({ error: "No shirt" }, 502, 60);
+    return json({ error: "No shirt" }, 502);
   }
 }
 
@@ -558,7 +619,7 @@ async function fetchUpstream(path: string): Promise<string> {
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} for ${path}`);
+    throw new UpstreamError(res.status, path);
   }
   const body = await res.text();
   // FPL sometimes answers with an HTML maintenance page. Only keep real JSON.

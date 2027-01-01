@@ -126,6 +126,14 @@ export function TradesPage({ data, myTeam }: { data: LeagueData; myTeam: number 
             });
   };
 
+  if (verdicts.length === 0)
+    return (
+      <section>
+        <h2>Who's winning at trading</h2>
+        <p className="notice">No trades in the league yet. The first one shows here as soon as it goes through.</p>
+      </section>
+    );
+
   return (
     <>
       <OnThisPage />

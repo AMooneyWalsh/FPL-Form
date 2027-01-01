@@ -8,7 +8,7 @@ import type { LeagueData } from "./data";
 import { PageShare, ShareButton } from "./ShareButton";
 import { sectionCard, who } from "./shareCards";
 
-const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
+const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 /** Stats > Lineups: points left on the bench, against the best XI each manager could have picked. */
 export function LineupsView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {

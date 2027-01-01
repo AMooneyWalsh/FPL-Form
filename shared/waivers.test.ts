@@ -9,7 +9,7 @@ import { trimFixtures, trimPlayers } from "../worker/index";
 import type { Gameweek } from "./gameweek";
 import { Seasons } from "./moves";
 import type { DraftChoice, PlayersPayload, Transaction, UpcomingFixture } from "./types";
-import { clubDifficulty, draftDay, fixtureRun, freeAgentSignings, isOut, waiverSuggestions, weakestAt } from "./waivers";
+import { clubDifficulty, draftDay, fixtureRun, freeAgentSignings, isOut, playerRating, waiverSuggestions, weakestAt } from "./waivers";
 
 const payload = JSON.parse(trimPlayers(JSON.stringify(bootstrap))) as PlayersPayload;
 const players = payload.players;
@@ -70,7 +70,12 @@ describe("weakestAt", () => {
   it("drops an injured player before a fit one", () => {
     const fit = { ...players[0], id: 1, status: "a", form: 1, chanceNext: null };
     const hurt = { ...players[0], id: 2, status: "i", form: 9, chanceNext: 0 };
-    expect(weakestAt([fit, hurt], players[0].position)?.id).toBe(2);
+    expect(weakestAt([fit, hurt], players[0].position, (p) => playerRating(p, [], new Map()))?.id).toBe(2);
+  });
+  it("goes by the full rating, not form alone", () => {
+    const streaky = { ...players[0], id: 1, status: "a", form: 1, pointsPerGame: 9, chanceNext: null };
+    const poor = { ...players[0], id: 2, status: "a", form: 2, pointsPerGame: 1, chanceNext: null };
+    expect(weakestAt([streaky, poor], players[0].position, (p) => playerRating(p, [], new Map()))?.id).toBe(2);
   });
 });
 
@@ -80,7 +85,17 @@ describe("freeAgentSignings", () => {
     expect(list.length).toBe(transactions.filter((t) => t.kind === "f" && t.result === "a").length);
     for (let i = 1; i < list.length; i++) expect(list[i - 1].added >= list[i].added).toBe(true);
   });
+  it("gives a player's points to the latest signing when he's signed twice in a week", () => {
+    const one = list2(1, "2026-09-10T10:00:00Z");
+    const two = list2(2, "2026-09-11T10:00:00Z");
+    const s = new Seasons([{ event: 4, points: { 7: 9 }, squads: { 50: { played: [7], bench: [] } } }]);
+    const [later, earlier] = freeAgentSignings([one, two], s);
+    expect([later.points, later.stillOwned]).toEqual([9, true]);
+    expect([earlier.points, earlier.stillOwned]).toEqual([0, false]);
+  });
 });
+
+const list2 = (id: number, added: string): Transaction => ({ ...transactions[0], id, added, entry: 50, element_in: 7, event: 4, kind: "f", result: "a" });
 
 describe("draftDay", () => {
   it("finds the auto picks and times every pick but the first", () => {

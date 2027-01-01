@@ -534,7 +534,6 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
   const a = m.away?.score ?? 0;
   const home = names.managers.get(m.homeEntry) ?? "Someone";
   const away = names.managers.get(m.awayEntry) ?? "Someone";
-  const ahead = h >= a ? home : away;
   const live = state === "live";
   const entrant = (p: LivePlayer): Entrant => {
     const expected = o.xp?.(p);
@@ -576,7 +575,7 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
         kind: "scoreboard",
         sides: [side(m.homeEntry, home, m.home, h), side(m.awayEntry, away, m.away, a)],
         leader: h === a ? null : h > a ? 0 : 1,
-        summary: live ? liveSummary(m, home, away, o.chance) : h === a ? "A draw" : `${ahead} won by ${Math.abs(h - a)}`,
+        summary: matchSummary(m, home, away, !live, o.chance),
         xp: o.xp && m.home && m.away ? [expectedTotal(m.home, o.xp).toFixed(1), expectedTotal(m.away, o.xp).toFixed(1)] : undefined,
         chance: o.chance ? asPercents(o.chance) : undefined,
       },
@@ -613,20 +612,25 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
 /** "2 playing, 9 to play". */
 export function stillGoing(s: LiveSquad): string {
   const playing = s.players.filter((p) => p.counts && p.status === "playing").length;
+  const bench = s.players.filter((p) => p.counts && p.status === "on-bench").length;
   const parts = [playing > 0 && `${playing} playing`, s.toPlay > 0 && `${s.toPlay} to play`].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : "All played";
+  if (parts.length > 0) return parts.join(", ");
+  return bench > 0 ? `${bench} on the bench` : "All played";
 }
 
-/** More than the score says: whether the leader is really on top. */
-function liveSummary(m: LiveMatch, home: string, away: string, chance?: WinChance | null): string {
+/** The match in one line: who won, or whether whoever leads is really on top. Also under the score on the site. */
+export function matchSummary(m: LiveMatch, home: string, away: string, decided: boolean, chance?: WinChance | null): string {
   const [h, a] = [m.home, m.away];
-  if (!h || !a || h.score === a.score) return "Level";
+  if (!h || !a) return "Level";
+  if (h.score === a.score) return decided ? "A draw" : "Level";
   const homeLeads = h.score > a.score;
   const [front, back] = homeLeads ? [home, away] : [away, home];
   const [ahead, behind] = homeLeads ? [h, a] : [a, h];
+  const gap = Math.abs(h.score - a.score);
+  if (decided) return `${front} won by ${gap}`;
   if (chance && (homeLeads ? chance.away > chance.home : chance.home > chance.away)) return `${front} leads, but ${back} is favourite`;
   if (behind.toPlay > ahead.toPlay) return `${front} leads, but ${back} has ${behind.toPlay} to play`;
-  return `${front} leads by ${Math.abs(h.score - a.score)}`;
+  return `${front} leads by ${gap}`;
 }
 
 /** A match that hasn't kicked off: the same pictures, with expected points for scores. */

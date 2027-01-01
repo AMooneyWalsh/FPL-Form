@@ -120,7 +120,7 @@ function Chart({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="position-chart"
-        role="img"
+        role="group"
         aria-label={`${data.labels.get(id)}'s league position after each gameweek: ${weeks.map((w, i) => `GW${w.event} ${ordinal(placeOf(id, i))}`).join(", ")}`}
       >
         {[1, Math.ceil(count / 2), count].map((p) => (
@@ -168,7 +168,20 @@ function Chart({
           </rect>
         ))}
         {order.map((e, i) => (
-          <g key={e} onClick={() => onTeam(e)}>
+          <g
+            key={e}
+            className="pick-team"
+            role="button"
+            tabIndex={0}
+            aria-pressed={e === id}
+            aria-label={`Follow ${data.labels.get(e)}`}
+            onClick={() => onTeam(e)}
+            onKeyDown={(k) => {
+              if (k.key !== "Enter" && k.key !== " ") return;
+              k.preventDefault();
+              onTeam(e);
+            }}
+          >
             <rect x={W - pad.r + 9} y={y(i + 1) - rowH / 2} width={pad.r - 9} height={rowH} className="hit" />
             <text x={W - pad.r + 12} y={y(i + 1) + 4} className={`end-label${e === id ? " sel" : e === myTeam ? " me" : ""}`} pointerEvents="none">
               {i + 1} {data.labels.get(e)}

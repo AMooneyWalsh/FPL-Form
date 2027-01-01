@@ -30,9 +30,10 @@ export class Seasons {
 
   /**
    * Points a player earned for one manager, starting at `fromEvent` and
-   * stopping the first gameweek that manager no longer owned him.
+   * stopping the first gameweek that manager no longer owned him, or at
+   * `before` (when they signed him again, so that signing takes over).
    */
-  spell(element: number, entryId: number, fromEvent: number) {
+  spell(element: number, entryId: number, fromEvent: number, before = Infinity) {
     let points = 0;
     let benchPoints = 0;
     let gameweeks = 0;
@@ -41,7 +42,7 @@ export class Seasons {
       const gw = this.gameweeks[i];
       if (gw.event < fromEvent) continue;
       const owner = this.owners[i].get(element);
-      if (owner?.entryId !== entryId) {
+      if (owner?.entryId !== entryId || gw.event >= before) {
         stillOwned = false;
         break;
       }
@@ -471,10 +472,29 @@ export interface WaiverRow {
   pickupPoints: number;
 }
 
+/**
+ * When each signing stops counting because the same manager signed the same
+ * player again, by transaction id. Without it a player signed, dropped and
+ * signed again (even in one week) has his points counted for every signing.
+ */
+export function signedAgain(transactions: Transaction[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const later = new Map<string, number>();
+  const signings = transactions.filter((t) => t.result === "a").sort((a, b) => b.event - a.event || b.added.localeCompare(a.added) || b.id - a.id);
+  for (const t of signings) {
+    const key = `${t.entry}:${t.element_in}`;
+    const next = later.get(key);
+    if (next !== undefined) out.set(t.id, next);
+    later.set(key, t.event);
+  }
+  return out;
+}
+
 export function waiverRecord(transactions: Transaction[], seasons: Seasons, entryIds: number[]): WaiverRow[] {
   const rows = new Map<number, WaiverRow>(
     entryIds.map((id) => [id, { entryId: id, claims: 0, won: 0, outbid: 0, freeAgents: 0, pickupPoints: 0 }]),
   );
+  const again = signedAgain(transactions);
   for (const t of transactions) {
     const row = rows.get(t.entry);
     if (!row) continue;
@@ -485,7 +505,7 @@ export function waiverRecord(transactions: Transaction[], seasons: Seasons, entr
     if (t.result !== "a") continue;
     if (t.kind === "w") row.won++;
     else row.freeAgents++;
-    row.pickupPoints += seasons.spell(t.element_in, t.entry, t.event).points;
+    row.pickupPoints += seasons.spell(t.element_in, t.entry, t.event, again.get(t.id)).points;
   }
   return [...rows.values()].sort((a, b) => b.pickupPoints - a.pickupPoints);
 }

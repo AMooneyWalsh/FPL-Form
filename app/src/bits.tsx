@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Player } from "../../shared/types";
 import { isOut, type FixtureRunItem } from "../../shared/waivers";
 import type { LeagueData } from "./data";
+import { timeAgo } from "./format";
+
+/** Someone FPL has only just added: our list of players refreshes hourly. */
+export const NEW_PLAYER = "New player";
 
 export function PlayerName({ id, data, detail = true }: { id: number; data: LeagueData; detail?: boolean }) {
   const p = data.players.get(id);
-  if (!p) return <span>Player {id}</span>;
+  if (!p) return <span>{NEW_PLAYER}</span>;
   return (
     <a className="player" href={`#/player/${id}`}>
       {p.name}
@@ -125,7 +129,8 @@ export function SectionHead({ title, children }: { title: ReactNode; children?: 
 export function OnThisPage() {
   const ref = useRef<HTMLElement>(null);
   const [heads, setHeads] = useState<{ title: string; el: HTMLElement }[]>([]);
-  useEffect(() => {
+  // Before the page is painted, so the buttons don't push everything down a moment later.
+  useLayoutEffect(() => {
     const page = ref.current?.parentElement;
     if (!page) return;
     const read = () => {
@@ -204,7 +209,10 @@ export function Pts({ n, signed = false }: { n: number; signed?: boolean }) {
   return <span className={signed ? (n > 0 ? "pts-pos" : n < 0 ? "pts-neg" : "") : undefined}>{text}</span>;
 }
 
-/** Lower case without accents, so "odegaard" finds Ødegaard and "gyokeres" finds Gyökeres. */
+/**
+ * Lower case without accents or punctuation, so "odegaard" finds Ødegaard,
+ * "oreilly" finds O'Reilly and "b fernandes" finds B.Fernandes.
+ */
 export function foldText(s: string): string {
   return s
     .toLowerCase()
@@ -213,11 +221,79 @@ export function foldText(s: string): string {
     .replace(/ß/g, "ss")
     .replace(/[łđ]/g, (c) => (c === "ł" ? "l" : "d"))
     .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "");
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/['’‘`´]/g, "")
+    .replace(/[.\-\s]+/g, " ")
+    .trim();
 }
 
 export function playerSearchText(p: Player): string {
   return foldText(`${p.name} ${p.fullName} ${p.team}`);
+}
+
+/** Gameweeks that wouldn't load, so aren't in the totals below. */
+export function MissingWeeks({ weeks }: { weeks: number[] }) {
+  if (weeks.length === 0) return null;
+  return (
+    <p className="notice warn">
+      Couldn't load {weeks.map((n) => `GW${n}`).join(", ")} just now, so some numbers leave {weeks.length === 1 ? "it" : "them"} out. Trying
+      again in the background.
+    </p>
+  );
+}
+
+/** "Updated 2 minutes ago" at the foot of a page. */
+export function Updated({ at }: { at: string }) {
+  return (
+    <footer className="footer-row">
+      <span className="updated">Updated {timeAgo(at)}</span>
+    </footer>
+  );
+}
+
+/** Every word typed is in there somewhere, in any order: "bruno fernandes" finds B.Fernandes. `text` is already folded. */
+export function matchesSearch(text: string, query: string): boolean {
+  const words = foldText(query).split(" ").filter(Boolean);
+  return words.length > 0 && words.every((w) => text.includes(w));
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Everything a menu or search laid over the page should do: Escape and Back
+ * close it, Tab stays inside, the page behind doesn't scroll, and closing it
+ * puts you back on the button you opened it with. Put the ref on the sheet.
+ */
+export function useSheet<T extends HTMLElement>(onClose: () => void): RefObject<T | null> {
+  const ref = useRef<T>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const shut = () => close.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return shut();
+      if (e.key !== "Tab" || !ref.current) return;
+      const all = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const [first, last] = [all[0], all.at(-1)];
+      const inside = ref.current.contains(document.activeElement);
+      if (!inside || (e.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", shut);
+    return () => {
+      document.body.style.overflow = scroll;
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", shut);
+      opener?.focus?.({ preventScroll: true });
+    };
+  }, []);
+  return ref;
 }
 
 const SHOW_KEY = "showManager";
@@ -291,19 +367,22 @@ export function SubNav({
   views,
   current,
   label,
+  query = "",
 }: {
   page: string;
   views: readonly { id: string; label: string }[];
   current: string;
   label: string;
+  /** Carried from one view to the next, e.g. "?gw=10". */
+  query?: string;
 }) {
   const active = useRef<HTMLAnchorElement>(null);
   const [bar, more, measure] = useScrollEdges<HTMLElement>();
-  // On a phone the menu can be wider than the screen, so bring the current one into view.
+  // On a phone the menu can be wider than the screen, so bring the current one to the middle.
   useEffect(() => {
     const el = active.current;
     const nav = bar.current;
-    if (el && nav) nav.scrollLeft = el.offsetLeft - nav.offsetLeft - 16;
+    if (el && nav) nav.scrollLeft = el.offsetLeft - nav.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
     measure();
   }, [current]);
   return (
@@ -313,7 +392,7 @@ export function SubNav({
           <a
             key={v.id}
             ref={v.id === current ? active : undefined}
-            href={`#/${page}/${v.id}`}
+            href={`#/${page}/${v.id}${query}`}
             className={v.id === current ? "chip-btn active" : "chip-btn"}
             aria-current={v.id === current ? "page" : undefined}
           >

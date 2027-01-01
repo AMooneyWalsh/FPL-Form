@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { passedThrough, playerJourney, waiverBattles, type Stint, type StintEnd } from "../../shared/moves";
-import { foldText, Manager, PlayerName, playerSearchText, SectionHead } from "./bits";
+import { foldText, Manager, matchesSearch, PlayerName, playerSearchText, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { useApi } from "./api";
 import { GameByGame, PlayerOverview } from "./PlayerStats";
@@ -32,7 +32,7 @@ export function PlayersPage({ data, myTeam }: { data: LeagueData; myTeam: number
   const results = q
     ? everOwned.filter(({ id }) => {
         const p = data.players.get(id);
-        return p && playerSearchText(p).includes(q);
+        return p && matchesSearch(playerSearchText(p), q);
       })
     : [];
   const travelled = [...everOwned]
@@ -49,6 +49,7 @@ export function PlayersPage({ data, myTeam }: { data: LeagueData; myTeam: number
           className="search"
           type="search"
           placeholder="Search a player, e.g. Saka"
+          aria-label="Search a player"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

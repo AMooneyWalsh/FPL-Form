@@ -1,3 +1,4 @@
+import { StateKey } from "./PredictedTeams";
 import { useState } from "react";
 import type { ShareCard } from "../../shared/share";
 import { clubDifficulty, fixtureRun, isOut } from "../../shared/waivers";
@@ -44,6 +45,7 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
     tokens: [
       ["--brand", "Header, tabs, active chip"],
       ["--brand-text", "Text on the header"],
+      ["--spark", "The ball in the logo, and the line under the header"],
       ["--active-bg", "Selected chip"],
     ],
   },
@@ -58,10 +60,13 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
   {
     group: "Outcomes",
     tokens: [
-      ["--good", "Win, plus points, top third"],
+      ["--good", "Win, top third: a fill with white words on it"],
+      ["--good-ink", "The same, for words: plus points, up 2 places"],
       ["--neutral", "Draw, nothing either way"],
-      ["--bad", "Loss, minus points, bottom third"],
+      ["--bad", "Loss, bottom third: a fill with white words on it"],
+      ["--bad-ink", "The same, for words: minus points, down 2 places"],
       ["--live", "Happening now"],
+      ["--played", "A player who has finished"],
     ],
   },
   {
@@ -99,9 +104,9 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
 ];
 
 const SIZES: [string, string, string][] = [
-  ["--fs-xxl", "32px", "Hero number (head to head score)"],
-  ["--fs-xl", "22px", "Page title, match scores"],
-  ["--fs-lg", "18px", "Section titles, stat tiles"],
+  ["--fs-xxl", "32px", "Scores: matches and head to head"],
+  ["--fs-xl", "22px", "Fixture and predicted scores"],
+  ["--fs-lg", "18px", "Site title, section titles, stat tiles"],
   ["--fs-md", "15px", "Body text, names in lists"],
   ["--fs-sm", "13px", "Hints, details, table text"],
   ["--fs-xs", "11px", "Tags, badges, column headings"],
@@ -220,7 +225,7 @@ export function Styleguide({ data, myTeam }: { data: LeagueData; myTeam: number 
         <Segmented
           options={[
             { id: "one", label: "Positions" },
-            { id: "two", label: "Line-ups" },
+            { id: "two", label: "Lineups" },
             { id: "three", label: "Pitch" },
           ]}
           value={seg}
@@ -248,6 +253,18 @@ export function Styleguide({ data, myTeam }: { data: LeagueData; myTeam: number 
           )}
           , <Tag tone="good">Starting</Tag> <Tag tone="warn">Bench</Tag> <Tag tone="bad">Not in squad</Tag>
         </p>
+      </section>
+
+      <section>
+        <h2>How a player stands</h2>
+        <p>
+          {(["playing", "bench", "played", "waiting", "off"] as const).map((s) => (
+            <span key={s}>
+              <span className={`pt-pts row ${s}`}>{s === "waiting" ? "–" : 6}</span>{" "}
+            </span>
+          ))}
+        </p>
+        <StateKey states={["playing", "bench", "played", "waiting", "off"]} />
       </section>
 
       <section>

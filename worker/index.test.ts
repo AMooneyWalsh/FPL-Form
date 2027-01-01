@@ -209,6 +209,66 @@ describe("trimPlayers", () => {
   });
 });
 
+describe("addresses and headers", () => {
+  const ask = (url: string, env = makeEnv()) => worker.fetch(new Request(url), env, ctx);
+
+  it("sends plain http to https, keeping the address", async () => {
+    const res = await ask("http://draftyinhere.com/?a=1");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://draftyinhere.com/?a=1");
+  });
+
+  it("fixes www and http in one step", async () => {
+    expect((await ask("http://www.draftyinhere.com/")).headers.get("location")).toBe("https://draftyinhere.com/");
+  });
+
+  it("leaves a copy running on your own machine alone", async () => {
+    expect((await ask("http://localhost:8787/")).status).toBe(200);
+  });
+
+  it("puts the security headers on pages and answers", async () => {
+    for (const path of ["/", "/api/config", "/api/nope"]) {
+      const res = await get(path, makeEnv());
+      expect(res.headers.get("x-content-type-options"), path).toBe("nosniff");
+      expect(res.headers.get("content-security-policy"), path).toContain("default-src 'self'");
+      expect(res.headers.get("strict-transport-security"), path).toBeTruthy();
+    }
+  });
+
+  it("says not found for a missing file, but serves the site for any other address", async () => {
+    const home = new Response("<html>site</html>", { headers: { "content-type": "text/html" } });
+    const env = { ...makeEnv(), ASSETS: { fetch: async () => home.clone() } as unknown as Fetcher };
+    expect((await get("/assets/old-abc123.js", env)).status).toBe(404);
+    expect((await get("/anything", env)).status).toBe(200);
+  });
+});
+
+describe("when FPL misbehaves", () => {
+  it("says a player doesn't exist rather than that FPL is down", async () => {
+    upstream.mockResolvedValue(new Response('{"detail":"No"}', { status: 404 }));
+    const res = await get("/api/player/9999", makeEnv());
+    expect(res.status).toBe(404);
+  });
+
+  it("doesn't make everyone wait for it: one try, then the same answer for 15 seconds", async () => {
+    upstream.mockRejectedValue(new Error("timeout"));
+    const env = makeEnv();
+    expect((await get("/api/game", env)).status).toBe(502);
+    expect((await get("/api/game", env)).status).toBe(502);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 16_000);
+    await get("/api/game", env);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it("only remembers a missing shirt when there really isn't one", async () => {
+    upstream.mockResolvedValueOnce(new Response("", { status: 503 }));
+    expect((await get("/api/shirt/3", makeEnv())).headers.get("cache-control")).toBe("no-store");
+    upstream.mockResolvedValueOnce(new Response("", { status: 404 }));
+    expect((await get("/api/shirt/3", makeEnv())).headers.get("cache-control")).toContain("3600");
+  });
+});
+
 describe("www", () => {
   it("redirects to the bare domain, keeping the path", async () => {
     const res = await worker.fetch(new Request("https://www.draftyinhere.com/"), makeEnv(), ctx);

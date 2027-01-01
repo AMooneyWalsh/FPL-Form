@@ -14,7 +14,7 @@ export function useExpectedLuck(data: LeagueData, from: number, to: number): XLu
     if (breakdowns.status === "error") return "error";
     if (breakdowns.status !== "ready") return null;
     const gws = data.seasons.gameweeks.filter((g) => g.event >= from && g.event <= to);
-    return expectedLuck(data.league, gws, breakdowns.value, (el) => data.players.get(el)?.position);
+    return expectedLuck(data.league, gws, breakdowns.value.weeks, (el) => data.players.get(el)?.position);
   }, [data, breakdowns, from, to]);
 }
 

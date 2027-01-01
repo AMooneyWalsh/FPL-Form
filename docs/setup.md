@@ -18,7 +18,7 @@ From then on, every change merged into `main` goes live on its own.
 
 ## For Claude: developing
 
-- `npm install`, then `npm run check` runs typecheck, tests and build (same as CI).
+- `npm install`, then `npm run check` runs typecheck, tests, the test-case list and build. `npm run browser` runs the site in a real browser (`docs/test-cases.md`). CI runs both.
 - `npm run dev` runs Vite on 5173 and proxies `/api` to `wrangler dev` on 8787 (run `npx wrangler dev` alongside).
 - In the Claude cloud sandbox `wrangler dev` used to get 403 from FPL; on 15 Dec 2026 it worked. `npx wrangler dev --test-scheduled` plus `curl localhost:8787/__scheduled` runs the archive job against a local D1 (add a `d1_databases` entry with any id in a copy of the config).
 - Refresh fixtures with curl from `https://draft.premierleague.com/api/...` (works through the sandbox proxy). `fixtures/fpl-fixtures.json` comes from the main game instead: `https://fantasy.premierleague.com/api/fixtures/?future=1`.

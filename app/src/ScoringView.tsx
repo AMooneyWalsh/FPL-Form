@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { rankBy, scoringTable, type Position, type ScoringRow, type ScoringStat } from "../../shared/scoring";
 import type { Board as ShareBoard, ShareBlock, TableRow } from "../../shared/share";
-import { Explainer, Manager, OnThisPage, SectionHead } from "./bits";
+import { Explainer, MissingWeeks, Manager, OnThisPage, SectionHead } from "./bits";
 import type { LeagueData } from "./data";
 import { usePointsBreakdowns } from "./points";
 import { PageShare, ShareButton } from "./ShareButton";
@@ -91,7 +91,7 @@ const TOP = 5;
 export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number | null }) {
   const breakdowns = usePointsBreakdowns(data.seasons.lastEvent);
   const rows = useMemo(
-    () => (breakdowns.status === "ready" ? scoringTable(data.seasons.gameweeks, breakdowns.value, (el) => data.players.get(el)?.position) : []),
+    () => (breakdowns.status === "ready" ? scoringTable(data.seasons.gameweeks, breakdowns.value.weeks, (el) => data.players.get(el)?.position) : []),
     [data, breakdowns],
   );
 
@@ -102,6 +102,7 @@ export function ScoringView({ data, myTeam }: { data: LeagueData; myTeam: number
   const upTo = data.inProgress ? `to GW${data.seasons.lastEvent} so far` : `to GW${data.seasons.lastEvent}`;
   return (
     <>
+      <MissingWeeks weeks={breakdowns.value.missing} />
       <OnThisPage />
       <PageShare what="every scoring leaderboard" card={() => pagePhoneCard(data, rows, myTeam, upTo)} full={() => wholeCard(data, rows, myTeam, upTo)} />
       <section>
@@ -179,7 +180,8 @@ function Leaderboard({ board, rows, data, myTeam }: { board: Board; rows: Scorin
       <ol className="plain lb-list">
         {shown.map((r) => {
           const points = board.get(r);
-          const place = ranked.findIndex((x) => x.entryId === r.entryId) + 1;
+          // Level on points is level on place.
+          const place = ranked.filter((x) => board.get(x) > points).length + 1;
           return (
             <li key={r.entryId} className={r.entryId === myTeam ? "lb-row is-mine" : "lb-row"}>
               <span className="lb-place">{place}</span>

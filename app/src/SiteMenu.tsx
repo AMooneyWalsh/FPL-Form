@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSheet } from "./bits";
 import { DRAFT_VIEWS } from "./DraftPage";
 import { LEAGUE_VIEWS } from "./LeaguePage";
 import { LIVE_VIEWS } from "./LivePage";
@@ -22,6 +23,7 @@ export type PageId = (typeof SITE)[number]["id"];
  * only the first few are shown.
  */
 export const WHATS_NEW: { date: string; text: string; href?: string }[] = [
+  { date: "2 Jan", text: "Live shows at a glance who's on now, still to play and done, with a fresh look across the site", href: "#/live/matches" },
   { date: "1 Jan", text: "New share pictures, a pitch to share, and one picture for the whole gameweek", href: "#/live/matches" },
   { date: "1 Jan", text: "Expected v actual points on live and past matches, and links to every player's page", href: "#/live/matches" },
   { date: "1 Jan", text: "Open a predicted match to see every player's expected points", href: "#/live/matches" },
@@ -64,21 +66,14 @@ export function MenuButton({ page, sub }: { page: string; sub: string | undefine
 }
 
 function MenuSheet({ page, sub, onClose }: { page: string; sub: string | undefined; onClose: () => void }) {
+  const sheet = useSheet<HTMLElement>(onClose);
   const closeBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeBtn.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    // Picking a page changes the link; close then.
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("hashchange", onClose);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("hashchange", onClose);
-    };
-  }, [onClose]);
+  }, []);
   return (
     <div className="menu-backdrop" onClick={onClose}>
-      <nav className="menu-sheet" aria-label="Every page" onClick={(e) => e.stopPropagation()}>
+      <nav ref={sheet} className="menu-sheet" aria-label="Every page" onClick={(e) => e.stopPropagation()}>
         <div className="menu-head">
           <h2>Every page</h2>
           <button ref={closeBtn} type="button" className="link menu-close" onClick={onClose}>
