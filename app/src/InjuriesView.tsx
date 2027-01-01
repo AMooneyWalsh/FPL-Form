@@ -16,7 +16,7 @@ export function InjuriesView({ data, myTeam }: { data: LeagueData; myTeam: numbe
   const breakdowns = usePointsBreakdowns(data.seasons.lastEvent);
   const last = lastFinishedEvent(data.league);
   const season = useMemo(
-    () => (breakdowns.status === "ready" ? missedGames(data.seasons.gameweeks, breakdowns.value, data.playerList, last).rows : null),
+    () => (breakdowns.status === "ready" ? missedGames(data.seasons.gameweeks, breakdowns.value.weeks, data.playerList, last).rows : null),
     [data, breakdowns, last],
   );
   const player = (id: number) => data.players.get(id)?.name ?? "Someone";

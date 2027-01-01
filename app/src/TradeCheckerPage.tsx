@@ -122,7 +122,7 @@ function dealFromLink(data: LeagueData, myTeam: number | null): Deal {
     const id = Number(params.get(key));
     return data.entries.has(id) ? id : null;
   };
-  const ids = (key: string) => (params.get(key) ?? "").split(",").map(Number).filter((n) => n > 0);
+  const ids = (key: string) => (params.get(key) ?? "").split(",").map(Number).filter((n, i, all) => n > 0 && all.indexOf(n) === i);
   const deal: Deal = { from: entry("from") ?? myTeam, other: entry("with"), give: ids("give"), get: ids("get") };
   if (myTeam !== null && deal.other === myTeam && deal.from !== myTeam) {
     return { from: myTeam, other: deal.from, give: deal.get, get: deal.give };
@@ -146,6 +146,10 @@ export function TradeCheckerPage({ data, myTeam }: { data: LeagueData; myTeam: n
     ids.filter((id) => entry !== null && data.owners.get(id) === entry).map((id) => data.players.get(id)!);
   const give = owned(deal.give, from);
   const get = owned(deal.get, other);
+  // Anyone in the link who has changed hands since it was made.
+  const gone = ([[deal.give, from], [deal.get, other]] as const).flatMap(([ids, entry]) =>
+    entry === null ? [] : ids.filter((id) => data.players.has(id) && data.owners.get(id) !== entry).map((id) => ({ id, name: data.players.get(id)!.name, entry })),
+  );
   const giveIds = give.map((p) => p.id).join(",");
   const getIds = get.map((p) => p.id).join(",");
   useEffect(() => {
@@ -211,6 +215,13 @@ export function TradeCheckerPage({ data, myTeam }: { data: LeagueData; myTeam: n
           </p>
         </Explainer>
       </section>
+
+      {gone.length > 0 && (
+        <p className="notice warn">
+          {gone.map((g) => `${g.name} isn't in ${whoIs(data, g.entry, myTeam).their} squad any more`).join(", and ")}, so this isn't quite
+          the trade in the link.
+        </p>
+      )}
 
       {me && from !== null && (
         <SquadPicker

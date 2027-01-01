@@ -11,7 +11,7 @@ const LABELS: Record<Position, string> = { GKP: "Keeper", DEF: "Defenders", MID:
 
 const VIEWS = [
   { id: "positions", label: "Positions" },
-  { id: "lineups", label: "Line-ups" },
+  { id: "lineups", label: "Lineups" },
   { id: "pitch", label: "Pitch" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
@@ -165,7 +165,12 @@ function PositionsView({ home, away, s }: { home: PredictedSide; away: Predicted
                 </span>
               </span>
             </button>
-            {open === pos && <Pairs left={left} right={right} s={s} />}
+            {open === pos && (
+              <>
+                <Pairs left={left} right={right} s={s} />
+                {live && <StateKey states={pitchKey([...left, ...right].flatMap((p) => p.state ?? []))} />}
+              </>
+            )}
           </div>
         );
       })}
@@ -206,7 +211,7 @@ function PlayerCell({ p, s }: { p: TeamPlayer | undefined; s: Shared }) {
   if (!p || !player) return <span />;
   const on = s.picked === p.element;
   return (
-    <button type="button" className={`pt-player ${on ? "on" : ""}`} aria-expanded={on} onClick={() => s.pick(p.element)}>
+    <button type="button" className={`pt-player ${p.state ?? ""} ${on ? "on" : ""}`} aria-expanded={on} onClick={() => s.pick(p.element)}>
       {s.shirt(player)}
       <span className="pt-player-body">
         <span className="lv-row-name">
@@ -227,8 +232,8 @@ function Points({ p }: { p: TeamPlayer }) {
   if (p.scored === undefined) return <>{p.points.toFixed(1)}</>;
   return (
     <>
-      {p.scored ?? "–"}
-      <span className="xp">xP {p.points.toFixed(1)}</span>
+      <span className={`pt-pts row ${p.state ?? ""}`}>{p.scored ?? "–"}</span>
+      <span className="xp">{p.points.toFixed(1)}</span>
     </>
   );
 }
@@ -294,17 +299,22 @@ function PitchView({ home, away, s }: { home: PredictedSide; away: PredictedSide
           <span className="pt-side bottom">{away.name}</span>
         </div>
       </div>
-      {key.length > 0 && (
-        <p className="pt-key">
-          {key.map((state) => (
-            <span key={state}>
-              <i className={`pt-pts ${state}`} aria-hidden="true" /> {PITCH_LABELS[state]}
-            </span>
-          ))}
-          <span>Small number: xP</span>
-        </p>
-      )}
+      <StateKey states={key} />
     </>
+  );
+}
+
+/** What each kind of points box means. Only the ones on show, and nothing when there's only one. */
+export function StateKey({ states }: { states: PitchState[] }) {
+  if (states.length < 2) return null;
+  return (
+    <p className="pt-key">
+      {states.map((state) => (
+        <span key={state}>
+          <i className={`pt-pts ${state}`} aria-hidden="true" /> {PITCH_LABELS[state]}
+        </span>
+      ))}
+    </p>
   );
 }
 

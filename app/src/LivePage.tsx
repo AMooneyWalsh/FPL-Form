@@ -23,18 +23,19 @@ import {
   type SheetSpot,
   weekStanding,
 } from "../../shared/live";
-import { expectedTotal, matchCard, pitchState, predictionCard, roundCard, shirtOf, type ScoresBlock, type MatchView, type ShareBlock } from "../../shared/share";
+import { expectedTotal, matchCard, matchSummary, PITCH_LABELS, pitchKey, pitchState, stillGoing, type PitchState, predictionCard, roundCard, shirtOf, type ScoresBlock, type MatchView, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
 import type { Envelope, Forecast, GameweekOutlook, PredictionSnapshot, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
 import { afterFacts, beforeFacts, chanceBefore, duringFacts, UPSET, type Fact, type StoryNames } from "../../shared/matchstory";
 import { ordinal } from "../../shared/recap";
 import { POSITIONS, type Position } from "../../shared/scoring";
-import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
+import { Explainer, hashParams, InjuryFlag, Manager, NEW_PLAYER, PlayerName, SectionHead, StatTile, SubNav, Tag, Updated, type TagTone } from "./bits";
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames, shirtUrl } from "./ShareButton";
+import { timeAgo } from "./format";
 import { linesRows, sectionCard, signed } from "./shareCards";
-import { PredictedTeams, pitchIsOpen, type PredictedSide, type TeamPlayer } from "./PredictedTeams";
+import { PredictedTeams, pitchIsOpen, StateKey, type PredictedSide, type TeamPlayer } from "./PredictedTeams";
 import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
@@ -78,6 +79,8 @@ interface Ctx {
   forecastLoading: boolean;
   /** For a gameweek past its deadline: what its prediction was made from, if it was saved. */
   then: Then | null;
+  /** The scores have stopped updating, so nothing should call them live. */
+  old: boolean;
 }
 
 /** Everything a prediction needs, as it stood at the deadline. */
@@ -99,6 +102,12 @@ interface Place {
 }
 const savedPlace = (): Place | undefined => (window.history.state as { live?: Place } | null)?.live;
 
+/** The gameweek in the link, if there is one. */
+const weekFromLink = (): number | null => {
+  const n = Number(hashParams().get("gw"));
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
 /** Each card's own state if we're coming back to it, otherwise how it normally starts. */
 function useOpen(key: string, usual: boolean) {
   return useState(() => savedPlace()?.cards[key] ?? usual);
@@ -117,7 +126,18 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   const hasNext = data.league.matches.some((m) => m.event === current + 1);
   const last = hasNext ? current + 1 : current;
   // null = follow FPL's current gameweek, which moves on at each deadline.
-  const [picked, setPicked] = useState<number | null>(() => savedPlace()?.gw ?? null);
+  // Kept in the link (#/live/matches?gw=10), so refresh, Back and a sent link all show the same week.
+  const [picked, setPicked] = useState<number | null>(() => savedPlace()?.gw ?? weekFromLink());
+  useEffect(() => {
+    const onChange = () => window.location.hash.startsWith("#/live") && setPicked(weekFromLink());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const pick = (n: number | null) => {
+    setPicked(n);
+    const page = window.location.hash.startsWith("#/live") ? window.location.hash.split("?")[0] : "#/live";
+    window.history.replaceState(window.history.state, "", n === null ? page : `${page}?gw=${n}`);
+  };
   useEffect(() => {
     const onClick = (e: MouseEvent) => rememberPlace(e, picked);
     document.addEventListener("click", onClick, true);
@@ -126,6 +146,7 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
   const event = picked !== null && picked >= 1 && picked <= last ? picked : current;
   const isCurrent = event === current;
   const live = useApi<Envelope<LiveGameweek>>(event >= 1 ? `/api/live/${event}` : null, isCurrent ? 30 : 3600);
+  const old = live.status === "ready" && isCurrent && (live.failing || live.value.stale) === true && Date.now() - Date.parse(live.value.fetchedAt) > OLD_SCORES_MS;
   const showNext = isCurrent && data.game.current_event_finished && hasNext;
   // Team sheets only matter for matches still to start: this week's or next.
   const wantSheets = event > current || (isCurrent && !data.game.current_event_finished);
@@ -151,13 +172,24 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
     return { data: { ...data, players }, forecast, outlook: thenOutlookData, rebuilt: snapData.rebuilt };
   }, [data, snapData, thenOutlookData]);
 
-  if (current < 1) return <p className="notice">The season hasn't started yet. Live scores appear here from gameweek 1.</p>;
+  if (current < 1) {
+    return (
+      <>
+        <p className="notice">The season hasn't started yet. Live scores appear here from gameweek 1.</p>
+        <Updated at={data.fetchedAt} />
+      </>
+    );
+  }
   return (
     <>
-      <SubNav page="live" views={LIVE_VIEWS} current={view} label="Live sections" />
-      <GameweekPicker event={event} current={current} last={last} onPick={(n) => setPicked(n === current ? null : n)} />
+      <SubNav page="live" views={LIVE_VIEWS} current={view} label="Live sections" query={isCurrent ? "" : `?gw=${event}`} />
+      <GameweekPicker event={event} current={current} last={last} onPick={(n) => pick(n === current ? null : n)} />
       {live.status === "loading" && <p className="notice">Loading gameweek {event}…</p>}
       {live.status === "error" && <p className="notice error">Couldn't load the live scores. {live.message}</p>}
+      {/* Scores that should be moving but aren't: say how old they are rather than let them pass for live. */}
+      {live.status === "ready" && old && (
+        <p className="notice warn">These scores are from {timeAgo(live.value.fetchedAt)}. We can't reach FPL right now, but we keep trying.</p>
+      )}
       {live.status === "ready" && (
         <LiveView
           gw={live.value.data}
@@ -170,11 +202,16 @@ export function LivePage({ data, myTeam, view }: { data: LeagueData; myTeam: num
           data={data}
           myTeam={myTeam}
           view={view}
+          old={old}
         />
       )}
+      <Updated at={live.status === "ready" && isCurrent ? live.value.fetchedAt : data.fetchedAt} />
     </>
   );
 }
+
+/** Older than this during a gameweek and the scores aren't live any more. */
+const OLD_SCORES_MS = 3 * 60_000;
 
 /** "‹ Gameweek 6 ›": step back through earlier weeks or on to the next one. */
 function GameweekPicker({
@@ -237,6 +274,7 @@ function LiveView({
   data,
   myTeam,
   view,
+  old,
 }: {
   gw: LiveGameweek;
   next: LiveGameweek | null;
@@ -248,6 +286,8 @@ function LiveView({
   data: LeagueData;
   myTeam: number | null;
   view: LiveView;
+  /** The scores have stopped updating. */
+  old: boolean;
 }) {
   const ctx = useMemo((): Ctx => {
     const info = new Map<number, PlayerInfo>(data.playerList.map((p) => [p.id, { position: p.position, teamId: p.teamId }]));
@@ -270,8 +310,9 @@ function LiveView({
       outlook,
       forecastLoading,
       then,
+      old,
     };
-  }, [data, gw, myTeam, sheets, forecast, outlook, forecastLoading, then]);
+  }, [data, gw, myTeam, sheets, forecast, outlook, forecastLoading, then, old]);
 
   // Back from a player's page: the same spot, once everything that changes the page's height has loaded.
   useEffect(() => {
@@ -300,56 +341,29 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
   const mine = (m: LiveMatch) => m.homeEntry === myTeam || m.awayEntry === myTeam;
   const ordered = [...ctx.matches].sort((a, b) => Number(mine(b)) - Number(mine(a))).map((m) => mineOnLeft(m, myTeam));
   const hasLineups = Object.keys(gw.picks).length > 0;
+  // Only worth saying while one of the matches it's for is still to start.
+  const newsDue = gw.fixtures.some((f) => !f.started && [f.teamH, f.teamA].some((t) => ctx.sheets?.announced.includes(ctx.clubs.get(t)?.short ?? "")));
 
   return (
     <>
       <section>
         <SectionHead title="Matches">
-          <span className={`phase phase-${phase}`}>
-            {phase === "live" ? "Live" : phase === "done" ? "Finished" : "Not started"}
+          <span className={`phase phase-${ctx.old && phase === "live" ? "upcoming" : phase}`}>
+            {phase === "live" ? (ctx.old ? "Not updating" : "Live") : phase === "done" ? "Finished" : "Not started"}
           </span>
           {(phase === "upcoming" ? !ctx.forecastLoading && gw.fixtures.length > 0 : hasLineups) && (
             <ShareButton what={`all of gameweek ${gw.event}`} label="Share all" card={() => roundShare(ctx, ordered)} />
           )}
         </SectionHead>
         <p className="hint">
-          {phase === "live" && `${played} of ${gw.fixtures.length} matches finished · updates every 30 seconds.`}
+          {phase === "live" && `${played} of ${gw.fixtures.length} matches finished${ctx.old ? "" : " · updates every 30 seconds"}.`}
           {phase === "done" &&
             (gw.fixtures.every((f) => f.finished)
               ? "All matches finished and FPL has confirmed the points."
               : "All matches are over. FPL is still confirming bonus and subs, so scores may move a little.")}
           {phase === "upcoming" && firstKickoff(gw) && `First kick-off ${formatKickoff(firstKickoff(gw)!)}.`}
         </p>
-        {hasLineups && (
-          <>
-            <p className="hint">Tap a match for lineups, a player for his points.</p>
-            {/* The dot key folds away: it's only needed once you've opened a lineup. */}
-            <Explainer label="What the dots mean">
-              <p className="lv-key">
-                {(
-                  [
-                    ["playing", "playing now"],
-                    ["on-bench", "on the bench"],
-                    ["not-in-squad", "not in squad"],
-                    ["played", "played"],
-                    ["to-play", "to play"],
-                  ] as const
-                ).map(([status, label]) => (
-                  <span key={status}>
-                    <Dot status={status} /> {label}
-                  </span>
-                ))}
-              </p>
-            </Explainer>
-          </>
-        )}
-        {!gwConfirmed(ctx) && ctx.matches.some((m) => isDecided(m, phase)) && (
-          <p className="hint">
-            <span className="lv-res W">W</span> <span className="lv-res L">L</span> outlined: everyone in that match has
-            played, but bonus and subs aren't official until FPL confirms the gameweek, usually the next day.
-          </p>
-        )}
-        {ctx.sheets && ctx.sheets.announced.length > 0 && (
+        {newsDue && (
           <p className="hint">
             Team news is in for some matches: <Tag tone="good">Starting</Tag> <Tag tone="warn">Bench</Tag>{" "}
             <Tag tone="bad">Not in squad</Tag> until kick-off.
@@ -381,7 +395,7 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
       </section>
 
       {phase !== "upcoming" && (
-        <a className="card link-card" href="#/live/table">
+        <a className="card link-card" href={gw.event === data.game.current_event ? "#/live/table" : `#/live/table?gw=${gw.event}`}>
           <strong>{phase === "live" ? "Live table" : `Table after gameweek ${gw.event}`}</strong>
           <span className="muted">
             {phase === "live" ? "Where everyone would be if it ended now" : "With this week's places gained and lost"} →
@@ -484,63 +498,71 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
   const { phase, myTeam } = ctx;
   const h = m.home?.score ?? null;
   const a = m.away?.score ?? null;
-  const result = (mine: number | null, theirs: number | null) =>
-    mine === null || theirs === null ? null : mine > theirs ? "W" : mine < theirs ? "L" : "D";
   const isMine = m.homeEntry === myTeam || m.awayEntry === myTeam;
   const decided = isDecided(m, phase);
   const final = gwConfirmed(ctx);
   const prediction = useMemo(() => (phase === "upcoming" ? predictionFor(m, ctx.gw, ctx) : null), [m, ctx, phase]);
   const expected = useMemo(() => (phase === "upcoming" ? null : expectedTotals(m, ctx)), [m, ctx, phase]);
+  const chance = useMemo(
+    () => (phase !== "upcoming" && !decided && m.home && m.away ? winChance(m.home, m.away, ctx.gw, expectedFor(ctx)) : null),
+    [m, ctx, phase, decided],
+  );
+  const names = shareNames(ctx.data);
   const record = (entry: number) => {
     const row = standing(ctx, entry, decided);
     return row && row.played > 0 ? `${ordinal(row.rank)} · ${row.won}-${row.drawn}-${row.lost}` : undefined;
   };
-  const predicted = (view: MatchView) => predictionCard(m, ctx.gw.event, prediction!, shareNames(ctx.data), { view, record, facts: predictionFacts(m, prediction!, ctx), subtitle: kickoffLine(ctx) });
+  const predicted = (view: MatchView) => predictionCard(m, ctx.gw.event, prediction!, names, { view, record, facts: predictionFacts(m, prediction!, ctx), subtitle: kickoffLine(ctx) });
   const played = (view: MatchView) =>
-    matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data), {
+    matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", names, {
       view,
       record,
       nextGame: (p) => nextGame(p, ctx),
       xp: expectedAtDeadline(ctx),
-      chance: !decided && m.home && m.away ? winChance(m.home, m.away, ctx.gw, expectedFor(ctx)) : null,
+      chance,
       facts: m.home && m.away ? playedFacts(m.home, m.away, decided, ctx) : undefined,
     });
+  const more = (
+    <button type="button" className="lv-more" aria-expanded={open} aria-label={`${phase === "upcoming" ? "Teams" : "Lineups"} for ${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`} onClick={() => setOpen((o) => !o)}>
+      {phase === "upcoming" ? "Teams" : "Lineups"}
+    </button>
+  );
   return (
     <article className={`card match ${isMine ? "mine-card" : ""}`}>
       <button className="lv-head" data-card={card} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <MatchSide entry={m.homeEntry} squad={m.home} ctx={ctx} decided={decided} />
-        <span className="lv-score">
-          {phase === "upcoming" ? (
-            <span className="muted">v</span>
-          ) : (
-            <span className="lv-nums">
-              <span>{h ?? "–"}</span>
-              <span className="muted">–</span>
-              <span>{a ?? "–"}</span>
-            </span>
-          )}
-          {expected && (
-            <span className="lv-xp" title="Expected points at the deadline">
-              <span>{expected.home.toFixed(1)}</span>
-              <span>xP</span>
-              <span>{expected.away.toFixed(1)}</span>
-            </span>
-          )}
-          {/* Once neither side has anyone left to play, W/L next to the score.
-              Outlined until FPL confirms the gameweek, solid after. */}
-          {decided && (
-            <span className="lv-chips" title={final ? "Final result" : "Everyone has played. Points can still move a little until FPL confirms the gameweek."}>
-              <span className={`lv-res ${result(h, a)} ${final ? "final" : ""}`}>{result(h, a)}</span>
-              <span className={`lv-res ${result(a, h)} ${final ? "final" : ""}`}>{result(a, h)}</span>
-            </span>
-          )}
-        </span>
-        <MatchSide entry={m.awayEntry} squad={m.away} ctx={ctx} decided={decided} right />
+        <MatchSide entry={m.homeEntry} ctx={ctx} record={record(m.homeEntry)} />
+        {phase === "upcoming" ? (
+          <span className="lv-score muted">v</span>
+        ) : (
+          <span className="lv-score lv-nums">
+            <span className={h !== null && a !== null && h < a ? "behind" : undefined}>{h ?? "–"}</span>
+            <span className="dash">–</span>
+            <span className={h !== null && a !== null && a < h ? "behind" : undefined}>{a ?? "–"}</span>
+          </span>
+        )}
+        <MatchSide entry={m.awayEntry} ctx={ctx} record={record(m.awayEntry)} right />
+        {phase === "live" && m.home && m.away && (
+          <span className="lv-left">
+            {[m.home, m.away].map((s) => (
+              <span key={s.entryId}>
+                <Dots squad={s} />
+                <span className="lv-summary">{stillGoing(s)}</span>
+              </span>
+            ))}
+          </span>
+        )}
+        {phase !== "upcoming" && m.home && m.away && (
+          <span className={`lv-story${h === a ? " level" : ""}`}>
+            {matchSummary(m, names.managers.get(m.homeEntry) ?? "Someone", names.managers.get(m.awayEntry) ?? "Someone", decided, chance)}
+            {decided && !final && <span className="muted"> FPL still to confirm.</span>}
+          </span>
+        )}
       </button>
       {prediction && (
         <>
           <PredictionPanel p={prediction} m={m} ctx={ctx} />
           <div className="share-row lv-share">
+            {more}
             <ShareButton
               what={`the prediction for ${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
               card={() => predicted("phone")}
@@ -551,9 +573,16 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
           </div>
         </>
       )}
-      {m.home && m.away && !decided && phase !== "upcoming" && <WinChanceBar home={m.home} away={m.away} homeEntry={m.homeEntry} awayEntry={m.awayEntry} ctx={ctx} />}
+      {chance && <ChanceBar chance={chance} homeEntry={m.homeEntry} awayEntry={m.awayEntry} ctx={ctx} />}
+      {/* On its own line, and dated, as it can disagree with the chances above: those move with the match, this doesn't. */}
+      {expected && (
+        <p className="lv-xp">
+          Expected at the deadline: {expected.home.toFixed(1)} – {expected.away.toFixed(1)}
+        </p>
+      )}
       {m.home && m.away && phase !== "upcoming" && (
         <div className="share-row lv-share">
+          {more}
           <ShareButton
             what={`${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
             card={() => played("phone")}
@@ -573,7 +602,6 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
           <p className="hint lv-pad">Lineups appear once the deadline passes.</p>
         )
       )}
-      {!open && <span className="sr-only">Tap for lineups</span>}
     </article>
   );
 }
@@ -783,10 +811,9 @@ function PlayedMatch({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ct
       data={ctx.then!.data}
       home={side(home)}
       away={side(away)}
-      note={`xP is expected points at the deadline${ctx.then!.rebuilt ? ", worked out afterwards, so it can miss injury news" : ""}.`}
+      note={`Small number: expected points (xP) at the deadline${ctx.then!.rebuilt ? ", worked out afterwards, so it can miss injury news" : ""}.`}
       lineups={
         <>
-          <p className="hint pt-note">Points, with expected points (xP) small underneath.</p>
           <Lineups home={home} away={away} ctx={ctx} />
         </>
       }
@@ -823,11 +850,7 @@ function PredictionPanel({ p, m, ctx }: { p: Prediction; m: LiveMatch; ctx: Ctx 
   );
 }
 
-/** Each side's chance of winning, from the live scores and who's still to play. */
-function WinChanceBar({ home, away, homeEntry, awayEntry, ctx }: { home: LiveSquad; away: LiveSquad; homeEntry: number; awayEntry: number; ctx: Ctx }) {
-  return <ChanceBar chance={winChance(home, away, ctx.gw, expectedFor(ctx))} homeEntry={homeEntry} awayEntry={awayEntry} ctx={ctx} />;
-}
-
+/** Each side's chance of winning. */
 function ChanceBar({ chance, homeEntry, awayEntry, ctx }: { chance: WinChance; homeEntry: number; awayEntry: number; ctx: Ctx }) {
   const c = asPercents(chance);
   const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
@@ -857,73 +880,40 @@ function lastFiveAverage(ctx: Ctx, entry: number): number {
   return Math.round(last.reduce((sum, s) => sum + s.score, 0) / last.length);
 }
 
-function MatchSide({ entry, squad, ctx, decided, right }: { entry: number; squad: LiveSquad | null; ctx: Ctx; decided: boolean; right?: boolean }) {
-  const row = standing(ctx, entry, decided);
-  const team = ctx.data.entries.get(entry)?.entry_name;
+function MatchSide({ entry, ctx, record, right }: { entry: number; ctx: Ctx; record?: string; right?: boolean }) {
+  const row = ctx.phase === "upcoming" ? standing(ctx, entry, false) : undefined;
   return (
     <span className={`lv-side ${right ? "right" : ""}`}>
-      <span className="lv-name">
-        {ctx.data.labels.get(entry)}
-        {row && <sup className="lv-rank">{row.rank}</sup>}
-      </span>
-      <span className="lv-team">{team}</span>
-      {row && ctx.phase === "upcoming" && row.played > 0 && (
-        <span className="form" role="img" aria-label={`Last five, oldest first: ${row.results.slice(-5).join(" ")}`}>
-          {row.results.slice(-5).map((r, i) => (
-            <span key={i} className={`chip ${r}`}>
-              {r}
-            </span>
-          ))}
-        </span>
+      <span className="lv-name">{ctx.data.labels.get(entry)}</span>
+      <span className="lv-team">{ctx.data.entries.get(entry)?.entry_name}</span>
+      {record && <span className="lv-rec">{record}</span>}
+      {row && row.played > 0 && (
+        <>
+          <span className="form" role="img" aria-label={`Last five, oldest first: ${row.results.slice(-5).join(" ")}`}>
+            {row.results.slice(-5).map((r, i) => (
+              <span key={i} className={`chip ${r}`}>
+                {r}
+              </span>
+            ))}
+          </span>
+          <span className="lv-rec">{lastFiveAverage(ctx, entry)} avg, last 5</span>
+        </>
       )}
-      {row && ctx.phase === "upcoming" && row.played > 0 && (
-        <span className="lv-rec">{lastFiveAverage(ctx, entry)} avg, last 5</span>
-      )}
-      {row && (
-        <span className="lv-rec">
-          {row.won}-{row.drawn}-{row.lost}
-        </span>
-      )}
-      {squad && <Dots squad={squad} />}
-      {squad && ctx.phase === "live" && <SquadSummary squad={squad} />}
     </span>
   );
 }
 
-function Dot({ status }: { status: LivePlayer["status"] }) {
-  return <span className={`lv-dot ${status}`} aria-hidden="true" />;
-}
-
+/** One dot for each player who counts, in the same five states as the points boxes. Players on now first, then those still to come. */
 function Dots({ squad }: { squad: LiveSquad }) {
-  const counting = squad.players.filter((p) => p.counts);
+  const states = squad.players.filter((p) => p.counts).map((p) => pitchState(p.status));
+  const order: PitchState[] = ["playing", "bench", "waiting", "played", "off"];
   return (
-    <span
-      className="lv-dots"
-      role="img"
-      aria-label={`${counting.length - squad.toPlay} of ${counting.length} players have played or are playing, ${squad.toPlay} still to play`}
-    >
-      {counting.map((p) => (
-        <Dot key={p.element} status={p.status} />
-      ))}
-    </span>
-  );
-}
-
-/** "2 playing · 1 on bench · 5 to play" under each side, so you can see who has more to come without opening the match. */
-function SquadSummary({ squad }: { squad: LiveSquad }) {
-  const counting = squad.players.filter((p) => p.counts);
-  const count = (s: LivePlayer["status"]) => counting.filter((p) => p.status === s).length;
-  const playing = count("playing");
-  const parts = [
-    count("on-bench") > 0 && `${count("on-bench")} on bench`,
-    count("to-play") > 0 && `${count("to-play")} to play`,
-  ].filter(Boolean);
-  if (!playing && parts.length === 0) return <span className="lv-summary">All played</span>;
-  return (
-    <span className="lv-summary">
-      {playing > 0 && <span className="lv-summary-live">{playing} playing</span>}
-      {playing > 0 && parts.length > 0 && " · "}
-      {parts.join(" · ")}
+    <span className="lv-dots" aria-hidden="true">
+      {states
+        .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+        .map((s, i) => (
+          <span key={i} className={`lv-dot ${s}`} />
+        ))}
     </span>
   );
 }
@@ -931,40 +921,69 @@ function SquadSummary({ squad }: { squad: LiveSquad }) {
 // ---------------------------------------------------------------- lineups
 
 
+/** Out there now, or on the bench of a match that's on. */
+const onNow = (p: LivePlayer, ctx: Ctx) => p.status === "playing" || (p.status === "on-bench" && nextGame(p, ctx) === null);
+const stillToPlay = (p: LivePlayer, ctx: Ctx) => !onNow(p, ctx) && (p.status === "to-play" || p.status === "on-bench");
+
 /**
- * Both lineups side by side as one table: row n holds each side's nth player,
- * so the two rows always line up even when one player has more to show.
+ * Both line-ups side by side. While matches are on they're grouped by what
+ * matters then, like the share pictures: who's on now, who's still to play,
+ * who's done. Otherwise they're in the order the manager picked them. Row n
+ * holds each side's nth player, so the two columns stay level.
  */
 function Lineups({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ctx: Ctx }) {
-  // In the order the manager set them: auto-subs are shown as notes, not moves.
-  const play = ctx.data.rules.play;
-  const bySlot = (a: LivePlayer, b: LivePlayer) => a.slot - b.slot;
-  const split = (s: LiveSquad) => ({
-    xi: s.players.filter((p) => p.slot <= play).sort(bySlot),
-    bench: s.players.filter((p) => p.slot > play).sort(bySlot),
+  const bySlot = (s: LiveSquad) => [...s.players].sort((a, b) => a.slot - b.slot);
+  const sides = [home, away].map((squad) => {
+    const counting = bySlot(squad).filter((p) => p.counts);
+    return { squad, counting, bench: bySlot(squad).filter((p) => !p.counts) };
   });
-  const h = split(home);
-  const a = split(away);
-  // A heavier line where one position group ends and the next begins (GK |
-  // DEF | MID | FWD). Each side has its own, as formations differ.
-  const groupEnd = (list: LivePlayer[], i: number, bench: boolean) =>
-    !bench && i < list.length - 1 && list[i].position !== list[i + 1].position;
-  const rows = (left: LivePlayer[], right: LivePlayer[], bench: boolean) =>
-    Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
-      <Cell key={`h${i}`} p={left[i]} squad={home} bench={bench} groupEnd={groupEnd(left, i, bench)} ctx={ctx} />,
-      <Cell key={`a${i}`} p={right[i]} squad={away} bench={bench} groupEnd={groupEnd(right, i, bench)} ctx={ctx} />,
-    ]);
+  const split = ctx.phase === "live" && sides.some((s) => s.counting.some((p) => onNow(p, ctx) || stillToPlay(p, ctx)));
+  const kickoff = (p: LivePlayer) => nextGame(p, ctx)?.at ?? "9";
+  const groups: { title: string; empty: string; pick: (s: (typeof sides)[number]) => LivePlayer[]; side?: (s: LiveSquad) => string }[] = [
+    ...(split
+      ? [
+          { title: "On now", empty: "Nobody on now", pick: (s: (typeof sides)[number]) => s.counting.filter((p) => onNow(p, ctx)) },
+          {
+            title: "Still to play",
+            empty: "Nobody left",
+            pick: (s: (typeof sides)[number]) => s.counting.filter((p) => stillToPlay(p, ctx)).sort((a, b) => kickoff(a).localeCompare(kickoff(b)) || a.slot - b.slot),
+          },
+          { title: "Done", empty: "Nobody yet", pick: (s: (typeof sides)[number]) => s.counting.filter((p) => !onNow(p, ctx) && !stillToPlay(p, ctx)) },
+        ]
+      : [{ title: "Team", empty: "", pick: (s: (typeof sides)[number]) => s.counting }]),
+    { title: "Bench", empty: "", pick: (s) => s.bench, side: (s) => pts(s.benchPoints) },
+  ];
+  const key = pitchKey(sides.flatMap((s) => s.squad.players.map((p) => pitchState(p.status))));
   return (
-    <div className="lv-lineups" role="table" aria-label="Lineups">
-      {rows(h.xi, a.xi, false)}
-      <div className="lv-bench-label">
-        Bench <span className="lv-bench-pts">{pts(home.benchPoints)}</span>
-      </div>
-      <div className="lv-bench-label">
-        Bench <span className="lv-bench-pts">{pts(away.benchPoints)}</span>
-      </div>
-      {rows(h.bench, a.bench, true)}
-    </div>
+    <>
+      {groups.map(({ title, empty, pick, side }) => {
+        const lists = sides.map(pick);
+        const most = Math.max(...lists.map((l) => l.length));
+        if (most === 0) return null;
+        return (
+          <section key={title} className={`lv-group${title === "Bench" ? " bench" : title === "On now" ? " on-now" : ""}`} aria-label={title}>
+            {lists.map((list, i) => (
+              <h4 key={i} className="lv-group-head">
+                {title}
+                <span>{side ? side(sides[i].squad) : split ? list.length : ""}</span>
+              </h4>
+            ))}
+            {Array.from({ length: most }, (_, n) =>
+              lists.map((list, i) =>
+                list[n] ? (
+                  <PlayerRow key={`${i}-${list[n].element}`} p={list[n]} squad={sides[i].squad} ctx={ctx} />
+                ) : (
+                  <div key={`${i}-${n}`} className="lv-row empty">
+                    {n === 0 && empty}
+                  </div>
+                ),
+              ),
+            )}
+          </section>
+        );
+      })}
+      <StateKey states={key} />
+    </>
   );
 }
 
@@ -1023,7 +1042,7 @@ function SquadPreview({ home, away, ctx }: { home: number; away: number; ctx: Ct
     if (!p) return <div className="lv-row empty" />;
     const groupEnd = i < list.length - 1 && p.position !== list[i + 1].position;
     return (
-      <div className={`lv-row ${groupEnd ? "group-end" : ""}`} role="cell">
+      <div className={`lv-row ${groupEnd ? "group-end" : ""}`}>
         <div className="lv-row-main static">
           <Shirt teamId={p.teamId} gk={p.position === "GKP"} ctx={ctx} />
           <span className="lv-row-body">
@@ -1040,7 +1059,7 @@ function SquadPreview({ home, away, ctx }: { home: number; away: number; ctx: Ct
   return (
     <>
       <p className="hint lv-pad lv-squad-note">Squads as they stand now. Who starts is only known at the deadline.</p>
-      <div className="lv-lineups" role="table" aria-label="Squads">
+      <div className="lv-lineups" role="group" aria-label="Squads">
         {Array.from({ length: Math.max(h.length, a.length) }, (_, i) => [
           <Fragment key={`h${i}`}>{cell(h, i)}</Fragment>,
           <Fragment key={`a${i}`}>{cell(a, i)}</Fragment>,
@@ -1048,11 +1067,6 @@ function SquadPreview({ home, away, ctx }: { home: number; away: number; ctx: Ct
       </div>
     </>
   );
-}
-
-function Cell({ p, squad, bench, groupEnd, ctx }: { p?: LivePlayer; squad: LiveSquad; bench: boolean; groupEnd: boolean; ctx: Ctx }) {
-  if (!p) return <div className="lv-row empty" />;
-  return <PlayerRow p={p} squad={squad} bench={bench} groupEnd={groupEnd} ctx={ctx} />;
 }
 
 const STAT_LABELS: Record<string, string> = {
@@ -1074,11 +1088,12 @@ const STAT_LABELS: Record<string, string> = {
 /** Stats where "×3" means something (not minutes or the defensive-contribution total). */
 const COUNTED = new Set(["goals_scored", "assists", "own_goals", "penalties_saved", "penalties_missed", "yellow_cards", "red_cards", "saves", "goals_conceded"]);
 
-/** "90 MP, 1 GS, 13 DC": the stats that matter, only when they happened. */
+/** "63 mins, 1 GS, 13 DC": the stats that matter, only when they happened. */
 function statParts(p: LivePlayer): string[] {
   const s = p.stats;
   const out: string[] = [];
-  if (s.minutes) out.push(`${s.minutes}\u00a0MP`);
+  // Only when he didn't play the lot: the clock says the rest.
+  if (s.minutes && s.minutes < 90 && p.status === "played") out.push(`${s.minutes}\u00a0mins`);
   if (s.goals_scored) out.push(`${s.goals_scored}\u00a0GS`);
   if (s.assists) out.push(`${s.assists}\u00a0A`);
   // FPL records a clean sheet for anyone on the pitch, but forwards get no points for it.
@@ -1090,7 +1105,8 @@ function statParts(p: LivePlayer): string[] {
   if (s.own_goals) out.push(`${s.own_goals}\u00a0OG`);
   if (p.bonus) out.push(`${p.bonus}\u00a0B`);
   if (p.provisionalBonus) out.push(`${p.provisionalBonus}\u00a0B*`);
-  if (s.defensive_contribution) out.push(`${s.defensive_contribution}\u00a0DC`);
+  // Once it's worth points. Who's close is on the Bonus tab, and every number is a tap away.
+  if (p.breakdown.some(([stat, , pts]) => stat === "defensive_contribution" && pts > 0)) out.push(`${s.defensive_contribution}\u00a0DC`);
   if (s.yellow_cards) out.push(`${s.yellow_cards}\u00a0YC`);
   if (s.red_cards) out.push(`${s.red_cards}\u00a0RC`);
   return out;
@@ -1110,8 +1126,8 @@ function fixtureLines(teamId: number, ctx: Ctx): [string, string, boolean][] {
     const h = ctx.clubs.get(f.teamH)?.short ?? "?";
     const a = ctx.clubs.get(f.teamA)?.short ?? "?";
     if (!f.started) return [`${h} v ${a}`, f.kickoff ? formatKickoff(f.kickoff, true) : "TBC", false];
-    if (f.finishedProvisional) return [`${h} ${f.scoreH ?? 0} - ${f.scoreA ?? 0} ${a}`, "FT", false];
-    return [`${h} ${f.scoreH ?? 0} - ${f.scoreA ?? 0} ${a}`, clock(f), true];
+    if (f.finishedProvisional) return [`${h} ${f.scoreH ?? 0}-${f.scoreA ?? 0} ${a}`, "FT", false];
+    return [`${h} ${f.scoreH ?? 0}-${f.scoreA ?? 0} ${a}`, clock(f), true];
   });
 }
 
@@ -1145,53 +1161,53 @@ function Shirt({ teamId, gk, ctx }: { teamId: number; gk: boolean; ctx: Ctx }) {
   );
 }
 
-function PlayerRow({ p, squad, bench, groupEnd, ctx }: { p: LivePlayer; squad: LiveSquad; bench: boolean; groupEnd: boolean; ctx: Ctx }) {
-  const [open, setOpen] = useState(false);
-  const player = ctx.data.players.get(p.element);
-  const parts = statParts(p);
+/** Anything unusual about him: coming on for someone, going off, or a blank nobody can cover. */
+function rowNote(p: LivePlayer, squad: LiveSquad, ctx: Ctx): { cls: "in" | "out" | "wait"; text: string } | null {
   const other = (p.subFor ? ctx.data.players.get(p.subFor)?.name : undefined) ?? "a starter";
   // Until FPL confirms the subs they are our projection of what will happen.
   const pending = ctx.phase !== "done" && !squad.officialSubs;
-  const blank = !bench && p.counts && (p.status === "did-not-play" || p.status === "no-game");
-  const notInSquad = p.status === "not-in-squad";
-  const note = p.subbedIn
-    ? { cls: "in", text: pending ? `Will come on for ${other}` : `Came on for ${other}` }
-    : p.subbedOut
-      ? {
-          cls: "out",
-          text: notInSquad
-            ? `Not in squad, ${other} will come on`
-            : pending
-              ? `Didn't play, ${other} will come on`
-              : `0 mins, replaced by ${other}`,
-        }
-      : notInSquad
-        ? { cls: "out", text: bench ? "Not in squad" : "Not in squad, no sub available yet" }
-      : !bench && p.counts && p.status === "on-bench"
-        ? { cls: "wait", text: "On the bench" }
-        : blank
-        ? { cls: "out", text: ctx.phase === "done" ? "Didn't play, no sub could come on" : "Didn't play, no sub available yet" }
-        : null;
+  const why = p.status === "not-in-squad" ? "Not in squad" : p.status === "no-game" ? "No match this week" : pending ? "Didn't play" : "0 mins";
+  if (p.subbedIn) return { cls: "in", text: pending ? `Will come on for ${other}` : `Came on for ${other}` };
+  if (p.subbedOut) return { cls: "out", text: pending || p.status === "not-in-squad" ? `${why}, ${other} will come on` : `${why}, replaced by ${other}` };
+  if (!p.counts) return p.status === "not-in-squad" || p.status === "no-game" ? { cls: "wait", text: why } : null;
+  if (p.status === "on-bench") return { cls: "wait", text: "On the bench" };
+  if (pitchState(p.status) === "off") {
+    const what = p.status === "did-not-play" ? "Didn't play" : why;
+    return { cls: "out", text: `${what}, ${ctx.phase === "done" ? "no sub could come on" : "no sub available yet"}` };
+  }
+  return null;
+}
+
+/** One player: who he is, how he's done or when he plays, and his points in a box that says where his week is. */
+function PlayerRow({ p, squad, ctx }: { p: LivePlayer; squad: LiveSquad; ctx: Ctx }) {
+  const [open, setOpen] = useState(false);
+  const player = ctx.data.players.get(p.element);
+  const state = pitchState(p.status);
+  const parts = statParts(p);
+  const note = rowNote(p, squad, ctx);
   const xp = expectedAtDeadline(ctx);
-  const benchNo = bench ? (p.position === "GKP" ? "GK" : String(p.slot - ctx.data.rules.play - 1)) : null;
+  const games = gamesOf(p.teamId, ctx.gw);
+  const next = games.every((f) => !f.started) ? nextGame(p, ctx) : null;
+  const benchSlot = !p.counts && p.slot > ctx.data.rules.play;
+  const benchNo = benchSlot ? (p.position === "GKP" ? "GK" : String(p.slot - ctx.data.rules.play - 1)) : null;
   return (
-    <div className={`lv-row ${!p.counts ? (bench ? "benched" : "off") : ""} ${p.status} ${groupEnd ? "group-end" : ""}`} role="cell">
+    <div className={`lv-row ${state}${p.counts ? "" : " spare"}`} data-player={p.element}>
       <button className="lv-row-main" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <Shirt teamId={p.teamId} gk={p.position === "GKP"} ctx={ctx} />
         <span className="lv-row-body">
           <span className="lv-row-name">
             {benchNo && <span className="lv-bench-no">{benchNo}</span>}
-            {player?.name ?? `Player ${p.element}`}
+            {player?.name ?? NEW_PLAYER}
           </span>
           <SheetTag p={player} ctx={ctx} />
           {note && <span className={`lv-note ${note.cls}`}>{note.text}</span>}
           {parts.length > 0 && <span className="lv-row-stats">{parts.join(", ")}</span>}
-          <FixtureLines teamId={p.teamId} ctx={ctx} />
+          {next ? <span className="lv-row-fix">{next.text}</span> : games.length > 0 && <FixtureLines teamId={p.teamId} ctx={ctx} />}
         </span>
-        {/* A dash, not 0, for someone whose match hasn't started: he hasn't blanked yet. */}
         <span className="lv-row-pts">
-          {p.status === "to-play" && p.points === 0 ? "–" : p.points}
-          {/* No "xP" here: half a phone is too narrow for it. The note above the line-ups says what it is. */}
+          {/* A dash, not 0, for someone whose match hasn't started: he hasn't blanked yet. */}
+          <span className={`pt-pts row ${state}`}>{state === "waiting" && p.points === 0 ? "–" : p.points}</span>
+          <span className="sr-only">points, {PITCH_LABELS[state].toLowerCase()}</span>
           {xp && (
             <span className="xp" title="Expected points">
               <span className="sr-only">expected </span>
@@ -1490,6 +1506,8 @@ function BonusCard({
       </button>
       {open && (
         <>
+          {shown.length === 0 && <p className="hint">No bonus points scores yet.</p>}
+          {shown.length > 0 && (
           <table className="data lv-bonus">
             <thead>
               <tr>
@@ -1509,6 +1527,7 @@ function BonusCard({
               ))}
             </tbody>
           </table>
+          )}
           {rows.length > short.length && (
             <button type="button" className="link lv-bonus-all" onClick={() => setEveryone((v) => !v)} aria-expanded={everyone}>
               {everyone ? "Show just the bonus places" : `Show all ${rows.length} players' BPS`}

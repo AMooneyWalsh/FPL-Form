@@ -17,4 +17,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # docs/test-cases.md has to list exactly what the tests check.
+      - run: npm run cases -- --check
       - run: npm run build
+      - run: npx playwright install --with-deps --only-shell chromium
+      # The built site in a real browser: every case in docs/test-cases.md.
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-browser-tests
+          path: .test-output
+          include-hidden-files: true
+          retention-days: 7

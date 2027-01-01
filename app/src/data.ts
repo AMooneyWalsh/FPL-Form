@@ -17,7 +17,7 @@ import type {
   Transaction,
   UpcomingFixture,
 } from "../../shared/types";
-import { onReturn, useApi, type Loadable } from "./api";
+import { getJson, onReturn, useApi, type Loadable } from "./api";
 
 /** Everything the pages need, loaded together and kept fresh. */
 export interface LeagueData {
@@ -88,7 +88,7 @@ export function useLeagueData(): Loadable<LeagueData> {
     ) {
       return { status: "loading" };
     }
-    const envelopes = [league.value, game.value, players.value, trades.value, transactions.value, draft.value];
+    const sources = [league, game, players, trades, transactions, draft, ownership];
     // Players and draft picks only refresh hourly, so leave them out of "Updated X ago".
     const fast = [league.value, game.value, trades.value, transactions.value, ownership.value];
     const entries = league.value.data.league_entries;
@@ -117,7 +117,7 @@ export function useLeagueData(): Loadable<LeagueData> {
         entries: new Map(entries.map((e) => [e.entry_id, e])),
         labels: managerLabels(entries),
         fetchedAt: fast.map((e) => e.fetchedAt).sort()[0],
-        stale: envelopes.some((e) => e.stale),
+        stale: sources.some((x) => x.failing || x.value.stale),
         inProgress: game.value.data.current_event >= 1 && !game.value.data.current_event_finished,
         missingGameweeks: gameweeks.value.missing,
       },
@@ -142,9 +142,7 @@ function useGameweeks(current: number | null): Loadable<{ loaded: Gameweek[]; mi
     let cancelled = false;
     const done = new Map<number, Gameweek>();
     const get = async (n: number) => {
-      const res = await fetch(`/api/gw/${n}`);
-      if (!res.ok) throw new Error(`Couldn't load gameweek ${n}.`);
-      return ((await res.json()) as Envelope<Gameweek>).data;
+      return (await getJson<Envelope<Gameweek>>(`/api/gw/${n}`)).data;
     };
     const load = async (refresh: boolean) => {
       const all = Array.from({ length: current }, (_, i) => i + 1);

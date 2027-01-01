@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { countdown, upcomingDeadlines, type DeadlineKind } from "../../shared/deadlines";
 import { useLeagueData, type LeagueData } from "./data";
+import { MissingWeeks, Updated } from "./bits";
 import { DRAFT_VIEWS, DraftPage } from "./DraftPage";
 import { deadlineTime, timeAgo } from "./format";
 import { useMyTeam } from "./myTeam";
@@ -63,11 +64,19 @@ export function App() {
   const detail = page === "player" || page === "manager" || page === "styleguide";
   const { myTeam, decided, setMyTeam } = useMyTeam(ready ? [...ready.entries.keys()] : undefined);
 
+  useEffect(() => {
+    document.title = pageTitle(page, sub, ready);
+  }, [page, sub, ready]);
+
   return (
     <div className="page">
       <header className="masthead">
         <div className="masthead-row">
-          <h1>{ready?.league.league.name ?? "Drafty In Here"}</h1>
+          <Logo />
+          <div className="masthead-name">
+            {ready && <p className="sub">{headline(ready)}</p>}
+            <h1>{ready?.league.league.name ?? "Drafty In Here"}</h1>
+          </div>
           {ready && (
             <div className="masthead-tools">
               <MenuButton page={page} sub={sub} />
@@ -76,7 +85,6 @@ export function App() {
             </div>
           )}
         </div>
-        {ready && <p className="sub">{headline(ready)}</p>}
         {ready && <DeadlineBanner data={ready} />}
       </header>
       <nav className="tabs" aria-label="Pages">
@@ -119,15 +127,10 @@ export function App() {
             )}
             {ready.stale && (
               <p className="notice warn">
-                FPL isn't responding right now, so some of this is from the last saved copy ({timeAgo(ready.fetchedAt)}).
+                We can't reach FPL right now, so some of this is an older copy (from {timeAgo(ready.fetchedAt)}).
               </p>
             )}
-            {ready.missingGameweeks.length > 0 && (
-              <p className="notice warn">
-                Couldn't load {ready.missingGameweeks.map((n) => `GW${n}`).join(", ")} just now, so some numbers leave{" "}
-                {ready.missingGameweeks.length === 1 ? "it" : "them"} out. Trying again in the background.
-              </p>
-            )}
+            <MissingWeeks weeks={ready.missingGameweeks} />
             {detail && <BackLink />}
             {page === "player" && <PlayerPage id={Number(sub)} data={ready} myTeam={myTeam} />}
             {page === "manager" && <ManagerPage id={Number(sub)} data={ready} myTeam={myTeam} />}
@@ -147,14 +150,39 @@ export function App() {
             {page === "live" && (
               <LivePage data={ready} myTeam={myTeam} view={LIVE_VIEWS.find((v) => v.id === sub)?.id ?? "matches"} />
             )}
-            <footer className="footer-row">
-              <span className="updated">Updated {timeAgo(ready.fetchedAt)}</span>
-            </footer>
+            {/* Live has its own, as the scores are fresher than everything else. */}
+            {page !== "live" && <Updated at={ready.fetchedAt} />}
           </>
         )}
       </main>
     </div>
   );
+}
+
+/** The same mark as the app icon and the share pictures (app/public/favicon.svg). */
+function Logo() {
+  return (
+    <svg className="logo" viewBox="14 10 42 46" aria-hidden="true">
+      <path d="M19 15h13c10.5 0 17 6.6 17 17s-6.5 17-17 17H19z" className="logo-d" />
+      <circle cx="47" cy="47" r="7" className="logo-ball" />
+    </svg>
+  );
+}
+
+/** What the browser tab, history and bookmarks call each page. */
+function pageTitle(page: PageId | DetailId, sub: string | undefined, data: LeagueData | null): string {
+  const site = "Drafty In Here";
+  if (!data) return site;
+  const tab = PAGES.find((p) => p.id === page);
+  const name = tab
+    ? (tab.views.find((v) => v.id === sub) ?? tab.views[0]).label
+    : page === "player"
+      ? data.players.get(Number(sub))?.name
+      : page === "manager"
+        ? data.labels.get(Number(sub))
+        : undefined;
+  if (!name) return site;
+  return tab && name !== tab.label ? `${name} · ${tab.label} · ${site}` : `${name} · ${site}`;
 }
 
 // Trades close with waivers in this league (see shared/deadlines.ts), so they share a slot.
@@ -207,8 +235,8 @@ function BackLink() {
 
 function headline(data: LeagueData): string {
   const gw = data.game.current_event;
-  if (gw < 1) return "The season hasn't started yet";
-  return data.inProgress ? `Gameweek ${gw} in progress` : `After gameweek ${gw}`;
+  if (gw < 1) return "Pre-season";
+  return data.inProgress ? `Gameweek ${gw}` : `After GW${gw}`;
 }
 
 function TeamPicker({

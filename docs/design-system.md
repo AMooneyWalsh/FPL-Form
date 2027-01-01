@@ -10,7 +10,9 @@ See it all on one page at **`#/styleguide`** (not in the menus), in light and da
 2. **Colour means something.** Pick the token by what it means, never by what colour you want.
 3. **Reuse before you build.** If a piece below fits, use it. If you need something new and it will appear in more than one place, add it to `bits.tsx` and the style guide.
 
-Check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|border-radius: [0-9]+px" app/src/styles.css` should only find the token block, the SVG chart text and the card shapes.
+`npm run browser` checks most of this by itself: text sizes, contrast in both modes, tap targets, widths from 320px, and a saved picture of every page (see `test-cases.md`). If a page is meant to look different, look at the new pictures and save them with `npm run looks`.
+
+Also check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|border-radius: [0-9]+px" app/src/styles.css` should only find the token block, the SVG chart text and the card shapes.
 
 ## Colour
 
@@ -20,17 +22,21 @@ Check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|bor
 | Brand | `--brand`, `--brand-text`, `--on-brand-subtle`, `--on-brand-line` | The purple header and tabs only |
 | Selected | `--active-bg`, `--active-text` | The selected chip in a menu or filter |
 | **You** | `--mine`, `--mine-edge`, `--mine-text`, `--on-mine-edge` | Your row, card, name or pill. Always purple. |
-| **Good** | `--good`, `--good-bg`, `--good-text` | Wins, plus points, top third of the league, a claim won, "Starting" |
+| **Good** | `--good` (fills), `--good-ink` (words), `--good-bg`, `--good-text` | Wins, plus points, top third of the league, a claim won, "Starting" |
 | Neither | `--neutral` | Draws, nothing either way |
-| **Bad** | `--bad`, `--bad-bg`, `--bad-text` | Losses, minus points, bottom third, "Out", errors |
+| **Bad** | `--bad` (fills), `--bad-ink` (words), `--bad-bg`, `--bad-text` | Losses, minus points, bottom third, "Out", errors |
 | Warning | `--warn-bg`, `--warn-text` | Doubtful players, "Bench", stale-data notices |
 | **Live** | `--live` | Happening now (same red as bad, by football convention) |
+| Done | `--played` | The points box of a player who has finished |
+| Logo | `--spark` | The ball in the logo, and the green end of the line under the header |
 | Text on fills | `--on-color` (white), `--ink` (dark) | Text on a solid coloured badge |
 | Football | `--bonus`, `--yellow-card`, `--fdr-1` to `--fdr-5` | Bonus badge, cards, fixture difficulty |
 | Match sides | `--side-home`, `--side-away` | The two sides of a match as bars: win chance, points by position |
 | Pitch | `--pitch`, `--pitch-stripe` | The pitch view only |
 | Charts | `--series-1` to `--series-4`, `--net-edge` | Series 1 is always the viewer, series 2 whoever they compare with |
 | Chance grids | `--good`, `--neutral`, `--bad` mixed into `--surface` | League > Odds "Every finishing place": prize places green, mid-table grey, forfeits red, darker = likelier |
+
+**Words or fill?** `--good` and `--bad` are for filled shapes with white words on them. For coloured words on a card use `--good-ink` and `--bad-ink`, which are lighter in dark mode so they can be read.
 
 Things that are **not** green: your own row (purple), links (text colour with a soft underline), the active tab (white underline), deadlines (white).
 
@@ -42,15 +48,25 @@ Six sizes and no others.
 
 | Token | Size | Use |
 |---|---|---|
-| `--fs-xxl` | 32px | One hero number per page at most (head to head score) |
-| `--fs-xl` | 22px | Site title, match and fixture scores |
-| `--fs-lg` | 18px | Section titles (`h2`), stat tile numbers, big verdicts |
+| `--fs-xxl` | 32px | Scores: a live or finished match, and the head to head |
+| `--fs-xl` | 22px | Fixture and predicted scores |
+| `--fs-lg` | 18px | Site title, managers' names on a match, section titles (`h2`), stat tile numbers, big verdicts |
 | `--fs-md` | 15px | Body text, names in lists, tabs |
 | `--fs-sm` | 13px | Hints, details under a name, table text, chips |
 | `--fs-xs` | 11px | Tags, badges, uppercase column headings. Nothing longer than a few words. |
 | `--fs-input` | 16px | Every input and dropdown. Below 16px, iPhones zoom in when you tap it. |
 
-Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 800 only for live scores.
+Weights: 400 body, 600 names and labels, 700 numbers that matter and small headings, 800 section titles and scores. Small headings (`h3`, groups in a lineup) are capitals with .06em between letters.
+
+## The site and the share pictures are one thing
+
+A picture in the group chat should look like the page it came from, and the other way round:
+
+- The header is the logo, a small line in capitals, then the title, with the green to purple line under it.
+- A score is 32px and heavy. The side behind goes grey, and a line under it says who's ahead.
+- How a player stands is always the same five boxes (`.pt-pts`): **playing** filled red, **on the bench** white with a red edge, **played** solid, **to play** hollow, **didn't play** dashed. In a lineup they're also grouped under On now, Still to play, Done and Bench. Wherever they appear, `StateKey` sits below.
+
+Change one, change the other (`app/src/share.ts`).
 
 ## Spacing and corners
 
@@ -65,7 +81,7 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 |---|---|
 | `SubNav` | The sticky chip menu under the tabs. One per tab. |
 | `MenuButton` (`SiteMenu.tsx`) | The ☰ in the header: every page grouped by tab, each with a one-line `hint`. Tabs and menu both read `SITE`, so a new section only needs adding to its tab's `*_VIEWS` list with a hint. |
-| `Segmented` | A slim switch between two to four views of the same thing inside a card (Positions / Line-ups / Pitch on a predicted match). Not for page sections (`SubNav`) or filters (`.chips`). |
+| `Segmented` | A slim switch between two to four views of the same thing inside a card (Positions / Lineups / Pitch on a predicted match). Not for page sections (`SubNav`) or filters (`.chips`). |
 | `SectionHead` | A section title (`h2`) with its controls on the right (Show filter, picker, Live tag). |
 | `Explainer` | "How this works": anything longer than one line of hint goes in here, folded away. Numbers first, explanation on request. |
 | `FoldSection` | A titled group that folds away with a count, e.g. "Gameweek 5 · 12 battles". Newest open, older folded. |
@@ -79,7 +95,7 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 | `PlayerName`, `Manager` | Every player and manager name, always a link to their page. Never inside a button. |
 | `Pts` | A points number; `signed` shows +/- in good/bad colours. |
 | `ShareButton` (`ShareButton.tsx`) | The small quiet "Share" pill. Draws a picture of a match, trade or manager and opens a preview with Share and Save image. Give it `full` too and the preview offers "Phone size" or "Full data" (`.chips.share-size`), plus "Pitch" for matches. Never inside a `.fold-btn` or a link. See `docs/share-cards.md`. |
-| `PredictedTeams` pitch boxes (`.pt-pts`) | The box behind a player's points says how he stands: red playing, solid played, hollow to play, red outline on the bench, faded (shirt too) didn't play. Same on share pictures, with a key for the ones on show. |
+| `PredictedTeams` pitch boxes (`.pt-pts`) | The box behind a player's points says how he stands: red playing, solid played, hollow to play, red outline on the bench, dashed (shirt faded) didn't play. `.row` is the same box on a card. Same on share pictures, with a `StateKey` for the ones on show. |
 | `PageShare` (`ShareButton.tsx`) | The whole-page picture: a `.page-share` row (hint on the left, "Share page" on the right) above the first section, so it never sits on top of a section's own Share. |
 | `OnThisPage` | "On this page" jump chips, built from the page's section `h2`s. Shows itself only with 3 or more sections. Use on long pages. |
 
@@ -105,4 +121,4 @@ CSS-only patterns: `.card` (and `.mine-card`), `.table-wrap` + `table.data` (wit
 - Plain English. No jargon a new friend wouldn't know (we replaced "on paper" with "in all", "drop gone" with "void", "vs slot" with "vs draft spot", "outbid" with "lost out"); if a number needs a name, explain it in an `Explainer`.
 - One line of `.hint` under a section title at most. Anything longer goes in an `Explainer`.
 - Points always through `pts()` (`shared/words.ts`): "1 pt", "2 pts".
-- Friendly and a bit cheeky ("Jammiest", "Most robbed") is the house style. No em dashes.
+- Friendly and a bit cheeky ("Jammiest", "Most robbed") is the house style. No em dashes. It's "lineups", never "line-ups".

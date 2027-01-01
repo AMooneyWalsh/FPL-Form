@@ -361,18 +361,24 @@ function TrackerChart({
       [0, b1],
     ][zone] as [number, number];
   };
-  const labels = BANDS.map((b, zone) => {
-    let best = { e: 0, room: 0, mid: 0 };
-    for (let e = 4; e <= stop - 4; e++) {
-      const near = [-3, 0, 3].map((d) => bandRange(zone, e - 1 + d));
-      const room = Math.min(...near.map(([lo, hi]) => hi - lo));
-      if (room >= best.room) {
+  // The roomiest band picks its spot first; the rest keep clear of the names already down.
+  const need = (top / (H - pad.t - pad.b)) * 16;
+  const spots = BANDS.map((b, zone) => ({
+    ...b,
+    spots: Array.from({ length: Math.max(0, stop - 7) }, (_, i) => i + 4)
+      .map((e) => {
+        const near = [-3, 0, 3].map((d) => bandRange(zone, e - 1 + d));
         const [lo, hi] = bandRange(zone, e - 1);
-        best = { e, room, mid: (lo + hi) / 2 };
-      }
-    }
-    return { ...b, ...best, show: best.room >= (top / (H - pad.t - pad.b)) * 16 };
-  });
+        return { e, room: Math.min(...near.map(([l, h]) => h - l)), mid: (lo + hi) / 2 };
+      })
+      .filter((s) => s.room >= need)
+      .sort((p, q) => q.room - p.room || q.e - p.e),
+  })).sort((p, q) => (q.spots[0]?.room ?? 0) - (p.spots[0]?.room ?? 0));
+  const labels: { zone: Zone; e: number; mid: number }[] = [];
+  for (const b of spots) {
+    const clear = b.spots.find((s) => labels.every((l) => Math.abs(y(l.mid) - y(s.mid)) > 14 || Math.abs(x(l.e) - x(s.e)) > 76));
+    if (clear) labels.push({ zone: b.zone, e: clear.e, mid: clear.mid });
+  }
 
   const sel = lines.get(id) ?? [0];
   const selClass = mine ? "s1" : "s2";
@@ -402,13 +408,11 @@ function TrackerChart({
             {e === 1 ? "GW1" : e}
           </text>
         ))}
-        {labels
-          .filter((l) => l.show)
-          .map((l) => (
+        {labels.map((l) => (
             <text key={l.zone} x={x(l.e)} y={y(l.mid) + 4} className={`band-label ${l.zone}`} textAnchor="middle">
               {ZONE_WORDS[l.zone]}
             </text>
-          ))}
+        ))}
         {[...lines]
           .filter(([e]) => e !== id && e !== myTeam)
           .map(([e, l]) => (

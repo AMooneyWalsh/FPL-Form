@@ -5,3 +5,4 @@ dist/
 fixtures/gw/
 .claude/worktrees/
 .world/
+.test-output/

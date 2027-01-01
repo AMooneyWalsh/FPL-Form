@@ -1,0 +1,210 @@
+import type { Page } from "@playwright/test";
+import { expect, saved, test } from "./harness";
+import { SCENES } from "./scenes";
+
+const SAT = SCENES["Saturday afternoon"];
+const stepBack = async (page: Page, n: number) => {
+  for (let i = 0; i < n; i++) await page.getByRole("button", { name: "Previous gameweek" }).click();
+};
+const week = (page: Page) => page.locator(".gw-picker strong");
+/** The card of a match, opened. */
+const card = async (page: Page, i: number) => {
+  const c = page.locator("article.match").nth(i);
+  if ((await c.locator(".lv-head").getAttribute("aria-expanded")) !== "true") await c.locator(".lv-head").click();
+  return c;
+};
+
+test.describe("Live: who's played, playing and still to play", () => {
+  test("LIVE-01 Players sit under On now, Still to play, Done and Bench, and nobody is in the wrong one", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    const live = SAT.answers!.live_19.data;
+    const info = new Map(saved("players").data.players.map((p: { id: number }) => [p.id, p]));
+    const c = await card(page, 0);
+    await c.getByRole("button", { name: "Lineups", exact: true }).click();
+    const groups = await c.locator(".lv-group").evaluateAll((g) =>
+      g.map((x) => ({
+        title: x.querySelector(".lv-group-head")!.firstChild!.textContent!,
+        ids: [...x.querySelectorAll(".lv-row[data-player]")].map((e) => Number(e.getAttribute("data-player"))),
+      })),
+    );
+    expect(groups.map((g) => g.title)).toEqual(["On now", "Still to play", "Done", "Bench"]);
+    for (const g of groups.slice(0, 3)) {
+      expect(g.ids.length).toBeGreaterThan(0);
+      for (const id of g.ids) {
+        const team = (info.get(id) as { teamId: number }).teamId;
+        const f = live.fixtures.find((x: { teamH: number; teamA: number }) => x.teamH === team || x.teamA === team);
+        const really = f.finished || f.finishedProvisional ? "Done" : f.started ? "On now" : "Still to play";
+        expect.soft(g.title, `player ${id}`).toBe(really);
+      }
+    }
+  });
+  for (const scheme of ["light", "dark"] as const)
+    test(`LIVE-02 The five states look different from each other without reading a word @ ${scheme}`, async ({ site, page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await site.open("live/matches", { scene: SAT });
+      for (const view of ["Lineups", "Pitch"]) {
+        const looks = new Map<string, string>();
+        for (let i = 0; i < 7; i++) {
+          const c = await card(page, i);
+          await c.getByRole("button", { name: view, exact: true }).click();
+          for (const fold of await c.locator("details:not([open]) > summary").all()) await fold.click();
+          for (const [state, look] of await c.locator(view === "Pitch" ? ".pt-token .pt-pts" : ".lv-row .pt-pts").evaluateAll((all) =>
+            all.map((e) => {
+              const s = getComputedStyle(e);
+              const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)";
+              return [
+                ["playing", "played", "waiting", "bench", "off"].find((x) => e.classList.contains(x))!,
+                [filled ? s.backgroundColor : "hollow", s.borderTopStyle, s.borderTopColor].join(" "),
+              ];
+            }),
+          ))
+            looks.set(state, look);
+        }
+        for (const s of ["playing", "played", "waiting", "bench"]) expect(looks.has(s), `${view} shows ${s}`).toBe(true);
+        expect(new Set(looks.values()).size, `${view}: ${JSON.stringify([...looks])}`).toBe(looks.size);
+      }
+    });
+  test("LIVE-03 The key under each view names every state that's showing", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    const c = await card(page, 0);
+    for (const view of ["Positions", "Lineups", "Pitch"]) {
+      await c.getByRole("button", { name: view, exact: true }).click();
+      if (view === "Positions") await c.locator(".pt-edge-head").nth(2).click();
+      const shown = await c.locator(".pt-pts:not(.pt-key .pt-pts)").evaluateAll((all) =>
+        all.filter((e) => !e.closest("details:not([open])")).map((e) => ["playing", "played", "waiting", "bench", "off"].find((x) => e.classList.contains(x))!),
+      );
+      const named = await c.locator(".pt-key").first().innerText();
+      const label = { playing: "Playing", played: "Played", waiting: "To play", bench: "On the bench", off: "Didn't play" } as Record<string, string>;
+      expect(shown.length).toBeGreaterThan(0);
+      for (const s of new Set(shown)) expect.soft(named, view).toContain(label[s]);
+    }
+  });
+  test("LIVE-04 Each side's line says how many are playing and still to play, and matches the dots", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    for (const side of await page.locator(".lv-left > span").all()) {
+      const words = await side.locator(".lv-summary").innerText();
+      const playing = await side.locator(".lv-dot.playing").count();
+      const waiting = await side.locator(".lv-dot.waiting").count();
+      expect(Number(/(\d+) playing/.exec(words)?.[1] ?? 0)).toBe(playing);
+      expect(Number(/(\d+) to play/.exec(words)?.[1] ?? 0)).toBe(waiting);
+    }
+  });
+  test("LIVE-05 Every score is the sum of the players counting for it", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    for (let i = 0; i < 7; i++) {
+      const c = await card(page, i);
+      await c.getByRole("button", { name: "Lineups", exact: true }).click();
+      const score = (await c.locator(".lv-nums").innerText()).match(/\d+/g)!.map(Number);
+      const sums = await c.evaluate((el) => {
+        const sum = [0, 0];
+        for (const g of el.querySelectorAll(".lv-group"))
+          for (const [k, col] of [...g.children].entries())
+            if (col.matches(".lv-row:not(.spare)")) sum[k % 2] += Number(col.querySelector(".pt-pts")?.textContent) || 0;
+        return sum;
+      });
+      expect.soft(sums, `match ${i + 1}`).toEqual(score);
+    }
+  });
+  test("LIVE-06 The side behind is greyed, and the line under the score says who's ahead", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    for (const c of await page.locator("article.match").all()) {
+      const [a, b] = (await c.locator(".lv-nums").innerText()).match(/\d+/g)!.map(Number);
+      await expect(c.locator(".lv-nums .behind")).toHaveCount(a === b ? 0 : 1);
+      if (a === b) continue;
+      await expect(c.locator(".lv-nums .behind")).toHaveText(String(Math.min(a, b)));
+      const ahead = (await c.locator(".lv-name").allInnerTexts())[a > b ? 0 : 1];
+      await expect(c.locator(".lv-story")).toContainText(`${ahead} leads`);
+    }
+  });
+  test("LIVE-08 Expected points say they're from the deadline, so they aren't mistaken for the win chance now", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    await expect(page.locator(".lv-xp").first()).toContainText("Expected at the deadline");
+  });
+  test("LIVE-07 A player whose match is off or who has no match says so once, not \"Didn't play\" as well", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SCENES["Blank, double and postponed matches"] });
+    for (let i = 0; i < 7; i++) await (await card(page, i)).getByRole("button", { name: "Lineups", exact: true }).click();
+    const rows = await page.locator(".lv-row").allInnerTexts();
+    expect(rows.some((r) => /No match this week|postponed/i.test(r))).toBe(true);
+    for (const r of rows) expect.soft(r).not.toMatch(/Didn't play[\s\S]*No match|No match[\s\S]*Didn't play/);
+  });
+});
+
+test.describe("Live: getting about", () => {
+  test("LIVE-10 The week you're looking at is in the link, so it survives a refresh and can be sent", async ({ site, page }) => {
+    await site.open("live/matches");
+    await stepBack(page, 3);
+    await expect(page).toHaveURL(/gw=16/);
+    await page.reload();
+    await expect(week(page)).toHaveText("Gameweek 16");
+  });
+  test("LIVE-11 The week stays when you switch between Matches, Table, Bonus and Fixtures", async ({ site, page }) => {
+    await site.open("live/matches");
+    await stepBack(page, 3);
+    for (const v of ["Table", "Bonus", "Fixtures", "Matches"]) {
+      await page.locator(".subnav a", { hasText: v }).click();
+      await expect(week(page)).toHaveText("Gameweek 16");
+    }
+  });
+  test("LIVE-12 Back from a manager's page returns to the same week", async ({ site, page }) => {
+    await site.open("live/table");
+    await stepBack(page, 3);
+    await page.locator('main a[href^="#/manager/"]').first().click();
+    await page.locator(".back-link").click();
+    await expect(week(page)).toHaveText("Gameweek 16");
+  });
+  test("LIVE-13 From a match to a player's page and Back: the match is still open and the page hasn't moved", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    const c = await card(page, 3);
+    await c.getByRole("button", { name: "Lineups", exact: true }).click();
+    await c.locator("button.lv-row-main").first().click();
+    const link = c.locator('a[href^="#/player/"]').first();
+    await link.scrollIntoViewIfNeeded();
+    const y = await page.evaluate(() => scrollY);
+    await link.click();
+    await expect(page).toHaveURL(/player\/\d+/);
+    await page.locator(".back-link").click();
+    await expect(page.locator(".lv-head").nth(3)).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => page.evaluate((was) => Math.abs(scrollY - was), y)).toBeLessThan(200);
+  });
+  test("LIVE-14 Your choice of Positions, Lineups or Pitch is remembered", async ({ site, page }) => {
+    await site.open("live/matches");
+    await (await card(page, 0)).getByRole("button", { name: "Pitch", exact: true }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Pitch", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+  });
+  test("LIVE-15 You can't go before gameweek 1 or past the next one", async ({ site, page }) => {
+    await site.open("live/matches?gw=1");
+    await expect(page.getByRole("button", { name: "Previous gameweek" })).toBeDisabled();
+    await site.go("live/matches?gw=20");
+    await expect(page.getByRole("button", { name: "Next gameweek" })).toBeDisabled();
+  });
+  test("LIVE-16 When the gameweek moves on, an open page moves with it", async ({ site, page }) => {
+    const before = saved("game");
+    Object.assign(before.data, { current_event: 18, current_event_finished: true, next_event: 19 });
+    const scene = { answers: { game: before } };
+    await site.open("live/matches", { scene });
+    scene.answers.game = saved("game");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(week(page)).toHaveText("Gameweek 19");
+    expect(site.errors).toEqual([]);
+  });
+  test("LIVE-17 \"Team news is in\" only shows while there's still a match to wait for", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SCENES["All over, not confirmed yet"] });
+    await expect(page.locator("main")).not.toContainText("Team news is in");
+  });
+  for (const view of ["matches", "table", "bonus", "fixtures"])
+    test(`LIVE-18 Every gameweek of the season so far opens with no junk and nothing off the side @ ${view}`, async ({ site, page }) => {
+      test.setTimeout(60_000);
+      await site.open(`live/${view}`);
+      for (let gw = 1; gw <= 20; gw++) {
+        await site.go(`live/${view}?gw=${gw}`);
+        await expect(week(page)).toHaveText(`Gameweek ${gw}`);
+        await expect(page.locator("main")).not.toContainText("Loading");
+        if (view === "matches") while (await page.locator(".lv-head[aria-expanded=false]").count()) await page.locator(".lv-head[aria-expanded=false]").first().click();
+        const words = await site.words();
+        expect.soft(words, `GW${gw}`).not.toMatch(/\bNaN\b|undefined|\[object|Player \d+/);
+        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `GW${gw} width`).toBeLessThanOrEqual(0);
+      }
+      expect(site.errors).toEqual([]);
+    });
+});

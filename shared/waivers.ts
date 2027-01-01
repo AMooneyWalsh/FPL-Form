@@ -1,4 +1,4 @@
-import type { Seasons } from "./moves";
+import { signedAgain, type Seasons } from "./moves";
 import type { DraftChoice, Player, Transaction, UpcomingFixture } from "./types";
 
 // ---------------------------------------------------------------- fixture difficulty
@@ -100,13 +100,13 @@ export function waiverSuggestions(
 
 /**
  * The player in a squad most worth dropping for someone at `position`:
- * anyone out first, then the lowest form. Returns undefined if the squad has
- * nobody in that position.
+ * the lowest on the same rating the suggestions are ranked by (anyone who's
+ * out rates 0). Returns undefined if the squad has nobody in that position.
  */
-export function weakestAt(squad: Player[], position: Player["position"]): Player | undefined {
+export function weakestAt(squad: Player[], position: Player["position"], rating: (p: Player) => number): Player | undefined {
   return squad
     .filter((p) => p.position === position)
-    .sort((a, b) => Number(isOut(b)) - Number(isOut(a)) || a.form - b.form || a.totalPoints - b.totalPoints)[0];
+    .sort((a, b) => rating(a) - rating(b) || Number(isOut(b)) - Number(isOut(a)) || a.totalPoints - b.totalPoints)[0];
 }
 
 // ---------------------------------------------------------------- free agent signings
@@ -125,10 +125,12 @@ export interface Signing {
 
 /** Every accepted free agent pick-up, newest first. */
 export function freeAgentSignings(transactions: Transaction[], seasons: Seasons): Signing[] {
+  const again = signedAgain(transactions);
   return transactions
     .filter((t) => t.kind === "f" && t.result === "a")
     .map((t) => {
-      const spell = seasons.spell(t.element_in, t.entry, t.event);
+      const next = again.get(t.id);
+      const spell = seasons.spell(t.element_in, t.entry, t.event, next);
       return {
         id: t.id,
         entryId: t.entry,
@@ -137,7 +139,7 @@ export function freeAgentSignings(transactions: Transaction[], seasons: Seasons)
         elementIn: t.element_in,
         elementOut: t.element_out,
         points: spell.points,
-        stillOwned: spell.stillOwned || t.event > seasons.lastEvent,
+        stillOwned: next === undefined && (spell.stillOwned || t.event > seasons.lastEvent),
       };
     })
     .sort((a, b) => b.added.localeCompare(a.added));

@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react";
 import type { PointsBreakdown } from "../../shared/scoring";
 import type { Envelope } from "../../shared/types";
-import { onReturn, type Loadable } from "./api";
+import { getJson, onReturn, type Loadable } from "./api";
+
+export interface Breakdowns {
+  weeks: PointsBreakdown[];
+  /** Gameweeks that couldn't be loaded, so aren't in any total (retried in the background). */
+  missing: number[];
+}
 
 /**
  * Every gameweek's points by action, GW1 to the current one. Finished weeks
  * load once; the current one refreshes. A week that fails is retried.
  */
-export function usePointsBreakdowns(current: number): Loadable<PointsBreakdown[]> {
-  const [state, setState] = useState<Loadable<PointsBreakdown[]>>({ status: "loading" });
+export function usePointsBreakdowns(current: number): Loadable<Breakdowns> {
+  const [state, setState] = useState<Loadable<Breakdowns>>({ status: "loading" });
   useEffect(() => {
     if (current < 1) return;
     let cancelled = false;
     const done = new Map<number, PointsBreakdown>();
     const get = async (n: number) => {
-      const res = await fetch(`/api/points/${n}`);
-      if (!res.ok) throw new Error(`Couldn't load gameweek ${n}.`);
-      return ((await res.json()) as Envelope<PointsBreakdown>).data;
+      return (await getJson<Envelope<PointsBreakdown>>(`/api/points/${n}`)).data;
     };
     const load = async (refresh: boolean) => {
       const all = Array.from({ length: current }, (_, i) => i + 1);
@@ -28,7 +32,7 @@ export function usePointsBreakdowns(current: number): Loadable<PointsBreakdown[]
         setState((s) => (s.status === "ready" ? s : { status: "error", message: "Couldn't load the points. Try again in a minute." }));
         return;
       }
-      setState({ status: "ready", value: [...done.values()] });
+      setState({ status: "ready", value: { weeks: [...done.values()], missing: all.filter((n) => !done.has(n)) } });
     };
     load(false);
     const timer = window.setInterval(() => load(true), 120_000);

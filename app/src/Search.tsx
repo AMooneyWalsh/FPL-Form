@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { managerName } from "../../shared/standings";
-import { foldText as fold, playerSearchText } from "./bits";
+import { foldText as fold, matchesSearch, playerSearchText, useSheet } from "./bits";
 import type { LeagueData } from "./data";
 
 interface Hit {
@@ -17,7 +17,7 @@ export function searchLeague(data: LeagueData, query: string, maxPlayers = 8): H
   if (!q) return [];
   const rank = (name: string) => (fold(name).startsWith(q) ? 0 : 1);
   const managers = [...data.entries.values()]
-    .filter((e) => fold(`${managerName(e)} ${e.entry_name} ${data.labels.get(e.entry_id) ?? ""}`).includes(q))
+    .filter((e) => matchesSearch(fold(`${managerName(e)} ${e.entry_name} ${data.labels.get(e.entry_id) ?? ""}`), query))
     .sort((a, b) => rank(a.player_first_name) - rank(b.player_first_name))
     .map((e) => ({
       key: `m${e.entry_id}`,
@@ -26,7 +26,7 @@ export function searchLeague(data: LeagueData, query: string, maxPlayers = 8): H
       meta: `Manager · ${e.entry_name}`,
     }));
   const players = data.playerList
-    .filter((p) => playerSearchText(p).includes(q))
+    .filter((p) => matchesSearch(playerSearchText(p), query))
     .sort((a, b) => rank(a.name) - rank(b.name) || b.totalPoints - a.totalPoints)
     .slice(0, maxPlayers)
     .map((p) => {
@@ -61,21 +61,18 @@ export function SearchButton({ data }: { data: LeagueData }) {
 function SearchSheet({ data, onClose }: { data: LeagueData; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    input.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const sheet = useSheet<HTMLDivElement>(onClose);
+  useEffect(() => input.current?.focus(), []);
   const hits = searchLeague(data, query);
   return (
-    <div className="search-sheet" role="dialog" aria-label="Search">
+    <div ref={sheet} className="search-sheet" role="dialog" aria-modal="true" aria-label="Search">
       <div className="search-bar">
         <input
           ref={input}
           className="search"
           type="search"
           placeholder="Player or manager"
+          aria-label="Player or manager"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

@@ -79,6 +79,14 @@ describe("with league 634's real data (GW1-5)", () => {
     expect(record.reduce((s, r) => s + r.claims, 0)).toBe(transactions.filter((t) => t.kind === "w").length);
   });
 
+  it("counts a player's points once however many times he was signed", () => {
+    const sign = (id: number, event: number): Transaction => ({ ...transactions[0], id, added: `2026-10-0${id}T10:00:00Z`, entry: 50, element_in: 7, event, kind: "f", result: "a" });
+    const s = new Seasons([4, 5, 6].map((event) => ({ event, points: { 7: event }, squads: { 50: { played: [7], bench: [] } } })));
+    // Twice in gameweek 4, then dropped and signed again between 5 and 6.
+    const [row] = waiverRecord([sign(1, 4), sign(2, 4), sign(3, 6)], s, [50]);
+    expect(row).toMatchObject({ freeAgents: 3, pickupPoints: 15 });
+  });
+
   it("knows how every currently owned player was acquired", () => {
     const latest = gameweeks.at(-1)!;
     const owned = Object.values(latest.squads).flatMap((s) => [...s.played, ...s.bench]);

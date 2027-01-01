@@ -165,7 +165,11 @@ export function OddsView({ data, myTeam }: { data: LeagueData; myTeam: number | 
       )}
       <section>
         <h2>Season odds</h2>
-        <p className="hint">Everyone's chances, from playing the last {stop - last} gameweeks 10,000 times.</p>
+        <p className="hint">
+          {stop > last
+            ? `Everyone's chances, from playing the last ${stop - last === 1 ? "gameweek" : `${stop - last} gameweeks`} 10,000 times.`
+            : "The season's finished, so this is how it ended."}
+        </p>
         <Explainer>
           <p>
             Each manager's likely weekly score mixes what they've scored so far with how strong their squad looks now, so
@@ -461,11 +465,11 @@ export function ManagerOdds({ id, data }: { id: number; data: LeagueData }) {
         <OddsStat label="Top 3" p={sumPlaces(odds, 1, 3)} />
         <OddsStat label="Bottom 4" p={sumPlaces(odds, 11, 14)} />
         <OddsStat label="Last" p={odds.places[13]} />
-        <OddsStat label="Selfie next GW" p={odds.selfieNext} />
+        {nextEventToPlay(data.league) !== null && <OddsStat label="Selfie next GW" p={odds.selfieNext} />}
         <OddsStat label="Cooking" p={odds.lowestWeek} />
       </div>
       <p className="hint">
-        <a href="#/league/odds">How this works, and everyone's odds</a>
+        <a className="link" href="#/league/odds">How this works, and everyone's odds</a>
       </p>
     </section>
   );

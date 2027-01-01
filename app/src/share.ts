@@ -216,11 +216,14 @@ function card(pen: Pen, x: number, y: number, w: number, h: number) {
 }
 
 /** The site's colour for each meaning. */
+/** A tone as a fill with white words on it. */
+function toneFill(t: Theme, tone: ShareTone | undefined): string {
+  return t.color(tone === "good" ? "--good" : tone === "bad" ? "--bad" : tone === "live" ? "--live" : "--neutral");
+}
+
+/** A tone as the colour of the words themselves. */
 function toneColor(t: Theme, tone: ShareTone | undefined): string {
-  if (tone === "good") return t.color("--good");
-  if (tone === "bad") return t.color("--bad");
-  if (tone === "live") return t.color("--live");
-  return t.color("--neutral");
+  return t.color(tone === "good" ? "--good-ink" : tone === "bad" || tone === "live" ? "--bad-ink" : "--muted");
 }
 
 /** A tag pill ("Live", "Won"). `x` is its left, centre or right edge per `align`. Returns its size. */
@@ -232,7 +235,7 @@ function pill(pen: Pen, tag: ShareTag, x: number, y: number, align: "left" | "ce
   const left = align === "left" ? x : align === "center" ? x - w / 2 : x - w;
   // On the purple band a grey pill would vanish, so "neither" is a see-through white one there.
   const quiet = onBrand && tag.tone === "neutral";
-  const color = quiet ? t.color("--brand-text") : toneColor(t, tag.tone);
+  const color = quiet ? t.color("--brand-text") : tag.outline ? toneColor(t, tag.tone) : toneFill(t, tag.tone);
   if (quiet) box(pen, left, y, w, h, { fill: t.color("--on-brand-subtle"), stroke: t.color("--on-brand-line"), radius: h / 2 });
   else if (tag.outline) box(pen, left, y, w, h, { stroke: color, radius: h / 2 });
   else box(pen, left, y, w, h, { fill: color, radius: h / 2 });
@@ -271,7 +274,7 @@ function layout(pen: Pen, c: ShareCard, height: number): number {
     band(pen, c, gutter, inner);
     // A thin line of colour under it, on every picture.
     const edge = ctx.createLinearGradient(0, 0, width, 0);
-    edge.addColorStop(0, t.color("--good"));
+    edge.addColorStop(0, t.color("--spark"));
     edge.addColorStop(1, t.color("--mine-edge"));
     ctx.fillStyle = edge;
     ctx.fillRect(0, bandH - 3 * SCALE, width, 3 * SCALE);
@@ -330,7 +333,7 @@ function mark(pen: Pen, x: number, y: number, size: number) {
   ctx.stroke(new Path2D("M19 15h13c10.5 0 17 6.6 17 17s-6.5 17-17 17H19z"));
   ctx.beginPath();
   ctx.arc(47, 47, 7, 0, 2 * Math.PI);
-  ctx.fillStyle = t.color("--good");
+  ctx.fillStyle = t.color("--spark");
   ctx.fill();
   ctx.strokeStyle = t.color("--brand");
   ctx.lineWidth = 3;
@@ -647,7 +650,7 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
     // Worth explaining only when there's more than one kind.
     const shown = key.length > 1 ? key : [];
     const about = b.explain ? "xP: expected points" : undefined;
-    if (shown.length > 0 || about) h += t.size("--sp-2") + stateKey(p, shown, x + w / 2, y + pad + h + t.size("--sp-2"), about);
+    if (shown.length > 0 || about) h += t.size("--sp-2") + stateKey(p, shown, x + w / 2, y + pad + h + t.size("--sp-2"), w - 2 * pad, about);
     return h;
   };
   const h = t.size("--sp-3") + body({ ...pen, draw: false }) + pad;
@@ -878,43 +881,59 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
   const key = pitchKey(all.map((p) => p.state));
   const xp = all.some((p) => p.xp);
   if (key.length === 0 && !xp) return pitchH;
-  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), xp ? "Small number: expected points" : undefined);
+  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), w, xp ? "Small number: expected points" : undefined);
 }
 
-/** A row of swatches saying what each kind of points box means, centred on `mid`. */
-function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, extra?: string): number {
+/** Swatches saying what each kind of points box means, centred on `mid`, on a second line if they don't fit `room`. */
+function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: number, extra?: string): number {
   const { t } = pen;
   const text: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
   const swatch = 14 * SCALE;
   const space = t.size("--sp-1");
   const gap = t.size("--sp-3");
   const words = measure(pen, text);
-  const widths = [...key.map((s) => swatch + space + words(PITCH_LABELS[s])), ...(extra ? [words(extra)] : [])];
-  let left = mid - (widths.reduce((a, n) => a + n, 0) + gap * (widths.length - 1)) / 2;
   const h = text.size * LINE;
-  key.forEach((s, i) => {
-    points(pen, s, left, y + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, "key");
-    line(pen, PITCH_LABELS[s], left + swatch + space, y, widths[i], text);
-    left += widths[i] + gap;
+  const items: { state?: PitchState; label: string; w: number }[] = [
+    ...key.map((state) => ({ state, label: PITCH_LABELS[state], w: swatch + space + words(PITCH_LABELS[state]) })),
+    ...(extra ? [{ label: extra, w: words(extra) }] : []),
+  ];
+  const lines: (typeof items)[] = [[]];
+  const width = (l: typeof items) => l.reduce((a, i) => a + i.w, 0) + gap * Math.max(0, l.length - 1);
+  for (const item of items) {
+    if (lines.at(-1)!.length > 0 && width([...lines.at(-1)!, item]) > room) lines.push([]);
+    lines.at(-1)!.push(item);
+  }
+  lines.forEach((l, n) => {
+    let left = mid - width(l) / 2;
+    const top = y + n * (h + space);
+    for (const i of l) {
+      const at = i.state ? left + swatch + space : left;
+      if (i.state) points(pen, i.state, left, top + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, "key");
+      line(pen, i.label, at, top, i.w + SCALE, text);
+      left += i.w + gap;
+    }
   });
-  if (extra) line(pen, extra, left, y, widths.at(-1)! + SCALE, text);
-  return h;
+  return lines.length * h + (lines.length - 1) * space;
 }
 
 /**
  * The box behind a player's points: red while he plays, solid once he has,
- * hollow before, faint if he didn't. Solid is dark on the pitch and grey on a
+ * hollow before, dashed if he didn't. Solid is dark on the pitch and grey on a
  * card, where dark would shout.
  */
 function points(pen: Pen, state: PitchState, x: number, y: number, w: number, h: number, on: "pitch" | "row" | "key", faint = false) {
   const { t, ctx } = pen;
   const radius = t.size("--r-sm");
   const outline = t.color(on === "pitch" ? "--on-color" : "--neutral");
-  const solid = t.color(on === "pitch" ? "--ink" : on === "key" ? "--neutral" : "--line");
-  if (state === "off" || faint) ctx.globalAlpha = 0.5;
+  const solid = t.color(on === "pitch" ? "--ink" : "--played");
+  if (faint) ctx.globalAlpha = 0.5;
   if (state === "waiting") box(pen, x, y, w, h, { stroke: outline, radius });
-  else if (state === "bench") box(pen, x, y, w, h, { fill: on === "pitch" ? solid : undefined, stroke: t.color("--live"), radius });
-  else if (state === "off") box(pen, x, y, w, h, { fill: t.color(on === "row" ? "--line" : "--neutral"), radius });
+  else if (state === "bench") box(pen, x, y, w, h, { fill: t.color(on === "pitch" ? "--on-color" : "--surface"), stroke: t.color("--live"), radius });
+  else if (state === "off") {
+    ctx.setLineDash([3 * SCALE, 2 * SCALE]);
+    box(pen, x, y, w, h, { stroke: outline, radius });
+    ctx.setLineDash([]);
+  }
   else box(pen, x, y, w, h, { fill: state === "playing" ? t.color("--live") : solid, radius });
   ctx.globalAlpha = 1;
 }
@@ -933,7 +952,8 @@ function pitchPlayer(pen: Pen, p: CardPlayer, mid: number, y: number, w: number,
   const top = y + size - SCALE;
   const boxH = value.size * 1.35;
   points(pen, p.state ?? "played", left, top, boxW, boxH, "pitch");
-  line(pen, p.value, left + boxW / 2, top + (boxH - value.size * LINE) / 2, boxW, value);
+  // On the bench is a white box, so its number is red.
+  line(pen, p.value, left + boxW / 2, top + (boxH - value.size * LINE) / 2, boxW, p.state === "bench" ? { ...value, color: t.color("--live") } : value);
   if (p.xp) line(pen, p.xp, left + boxW + gap, top + (boxH - xp.size * LINE) / 2, w, xp);
   fitted(pen, p.name, mid, top + boxH, w, { size: t.size("--fs-xs"), weight: 600, color: white, align: "center", alpha: off ? 0.7 : 1 });
 }
@@ -1152,7 +1172,7 @@ function heat(pen: Pen, b: HeatBlock, x: number, y: number, w: number): number {
         const left = x + pad + nameW + cellW * j;
         if (p.draw && c.mix > 0) {
           p.ctx.globalAlpha = Math.min(1, c.mix);
-          p.ctx.fillStyle = toneColor(t, c.tone);
+          p.ctx.fillStyle = toneFill(t, c.tone);
           p.ctx.fillRect(left + gap / 2, top + gap / 2, cellW - gap, rowH - gap);
           p.ctx.globalAlpha = 1;
         }

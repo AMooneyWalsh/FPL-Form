@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Player } from "../../shared/types";
-import { isOut, waiverSuggestions, weakestAt } from "../../shared/waivers";
+import { nextEventToPlay } from "../../shared/odds";
+import { clubDifficulty, isOut, playerRating, waiverSuggestions, weakestAt, type Suggestion } from "../../shared/waivers";
 import { Explainer, FixtureChips, PlayerName } from "./bits";
 import type { LeagueData } from "./data";
 import { pts } from "../../shared/words";
@@ -18,8 +19,16 @@ export function SuggestionsPage({ data, myTeam }: { data: LeagueData; myTeam: nu
     [data, myTeam],
   );
   const shown = all.filter((s) => pos === "All" || s.player.position === pos).slice(0, SHOWN);
+  // Who to drop is decided on the same rating as who to sign.
+  const rating = useMemo(() => {
+    const difficulty = clubDifficulty(data.playerList);
+    return (p: Player) => playerRating(p, data.fixtures, difficulty);
+  }, [data]);
   const worries = mySquad.filter((p) => p.status !== "a");
 
+  if (data.league.matches.length > 0 && nextEventToPlay(data.league) === null) {
+    return <p className="notice">The season's over, so there's nobody left to sign. Suggestions are back in August.</p>;
+  }
   return (
     <>
       {myTeam !== null && worries.length > 0 && (
@@ -69,7 +78,7 @@ export function SuggestionsPage({ data, myTeam }: { data: LeagueData; myTeam: nu
             </div>
             <div className="sugg-stats">{stats(s.player)}</div>
             <FixtureChips run={s.fixtures} clubs={clubs} />
-            {myTeam !== null && <Drop squad={mySquad} p={s.player} data={data} />}
+            {myTeam !== null && <Drop squad={mySquad} s={s} rating={rating} data={data} />}
           </article>
         ))}
       </section>
@@ -96,17 +105,15 @@ function stats(p: Player): string {
   return parts.join(" · ");
 }
 
-function Drop({ squad, p, data }: { squad: Player[]; p: Player; data: LeagueData }) {
-  const drop = weakestAt(squad, p.position);
+/** Your lowest-rated player in that position, if the free agent is rated higher. */
+function Drop({ squad, s, rating, data }: { squad: Player[]; s: Suggestion; rating: (p: Player) => number; data: LeagueData }) {
+  const drop = weakestAt(squad, s.player.position, rating);
   if (!drop) return null;
-  const better = isOut(drop) || p.form > drop.form;
-  if (!better) return <div className="sugg-drop muted">Not in better form than your {p.position}s.</div>;
+  if (s.rating <= rating(drop)) return <div className="sugg-drop muted">No better than the {s.player.position}s you have.</div>;
   return (
     <div className="sugg-drop">
       Drop <PlayerName id={drop.id} data={data} detail={false} />{" "}
-      <span className="player-meta">
-        {isOut(drop) ? "(out)" : `(form ${drop.form.toFixed(1)})`}
-      </span>
+      <span className="player-meta">{isOut(drop) ? "(out)" : `(rated ${rating(drop).toFixed(1)})`}</span>
     </div>
   );
 }
