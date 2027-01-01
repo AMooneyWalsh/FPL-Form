@@ -13,6 +13,7 @@ import {
   Pts,
   ScrollTable,
   SectionHead,
+  Segmented,
   ShowFilter,
   StatTile,
   Tag,
@@ -80,6 +81,10 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
       ["--fdr-2", "Easy fixture"],
       ["--fdr-4", "Hard fixture"],
       ["--fdr-5", "Hardest fixture"],
+      ["--side-home", "Left side of a match, as a bar"],
+      ["--side-away", "Right side of a match, as a bar"],
+      ["--pitch", "Pitch view"],
+      ["--pitch-stripe", "Pitch view, mown stripe"],
     ],
   },
   {
@@ -108,6 +113,7 @@ export function Styleguide({ data, myTeam }: { data: LeagueData; myTeam: number 
   const [who, setWho] = useState<number | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [gw, setGw] = useState(5);
+  const [seg, setSeg] = useState<"one" | "two" | "three">("one");
   const players = [...data.players.values()];
   const injured = players.find((p) => isOut(p));
   const doubtful = players.find((p) => p.status === "d");
@@ -206,6 +212,21 @@ export function Styleguide({ data, myTeam }: { data: LeagueData; myTeam: number 
         <FoldSection title="Gameweek 5" count="12 battles">
           <p className="hint">Older groups start folded.</p>
         </FoldSection>
+      </section>
+
+      <section>
+        <h2>Switch</h2>
+        <p className="hint">Two to four views of the same thing inside a card (Segmented).</p>
+        <Segmented
+          options={[
+            { id: "one", label: "Positions" },
+            { id: "two", label: "Line-ups" },
+            { id: "three", label: "Pitch" },
+          ]}
+          value={seg}
+          onChange={setSeg}
+          label="Example switch"
+        />
       </section>
 
       <section>

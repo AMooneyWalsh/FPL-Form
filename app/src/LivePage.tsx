@@ -32,10 +32,11 @@ import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubN
 import type { LeagueData } from "./data";
 import { ShareButton, shareNames } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
+import { PredictedTeams, type PredictedSide } from "./PredictedTeams";
 import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
-import { chanceOfPlaying, expectedPerGame, predictMatch, projectedSquad, type Prediction } from "../../shared/predict";
+import { expectedPerGame, explainPoints, predictMatch, projectedSquad, type PredictedPlayer, type Prediction } from "../../shared/predict";
 import { scores } from "../../shared/results";
 import { asPercents, winChance, type ExpectedPerGame, type WinChance } from "../../shared/winchance";
 
@@ -283,8 +284,8 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
         )}
         {!hasLineups && (
           <p className="notice">
-            Starting XIs appear once the deadline passes. Until then, tap a match to see both squads as they stand now,
-            after this week's waivers and trades.
+            Starting XIs appear once the deadline passes. Until then, tap a match to see the best XI each manager
+            could pick from their squad as it stands now.
           </p>
         )}
         {phase === "upcoming" && (
@@ -462,10 +463,9 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
           />
         </div>
       )}
-      {open && m.home && m.away && (
-<Lineups home={m.home} away={m.away} ctx={ctx} />
-      )}
-      {open && !(m.home && m.away) && (
+      {open && prediction && <PredictedMatch m={m} p={prediction} ctx={ctx} />}
+      {open && !prediction && m.home && m.away && <Lineups home={m.home} away={m.away} ctx={ctx} />}
+      {open && !prediction && !(m.home && m.away) && (
         // Before the deadline: the squads as they stand now (FPL only reveals who starts at the deadline).
         ctx.gw.event >= ctx.data.game.current_event ? (
           <SquadPreview home={m.homeEntry} away={m.awayEntry} ctx={ctx} />
@@ -490,12 +490,49 @@ function expectedFor({ data, gw, forecast, outlook }: Ctx): ExpectedPerGame {
 function predictionFor(m: LiveMatch, gw: LiveGameweek, { data, forecast, outlook, forecastLoading }: Ctx): Prediction | null {
   // Wait for all the numbers, so the score doesn't change a moment after they appear.
   if (forecastLoading || gw.fixtures.length === 0) return null;
-  if (m.home && m.away) return predictMatch(m.home, m.away, gw, expectedPerGame(data.players, gw, forecast, outlook));
-  const expected = expectedPerGame(data.players, gw, forecast, outlook, chanceOfPlaying);
+  const expected = expectedPerGame(data.players, gw, forecast, outlook);
+  if (m.home && m.away) return predictMatch(m.home, m.away, gw, expected);
   const squad = (entry: number) => data.playerList.filter((p) => data.owners.get(p.id) === entry);
   const [home, away] = [squad(m.homeEntry), squad(m.awayEntry)];
   if (home.length === 0 || away.length === 0) return null;
   return predictMatch(projectedSquad(home, gw, data.rules, expected), projectedSquad(away, gw, data.rules, expected), gw, expected);
+}
+
+/** Both teams behind a predicted score: the XI we counted, and the rest of each squad. */
+function PredictedMatch({ m, p, ctx }: { m: LiveMatch; p: Prediction; ctx: Ctx }) {
+  const { data, gw, forecast, outlook } = ctx;
+  const expected = useMemo(() => expectedPerGame(data.players, gw, forecast, outlook), [data, gw, forecast, outlook]);
+  const side = (entry: number, squad: LiveSquad | null, xi: PredictedPlayer[]): PredictedSide => {
+    const counted = new Set(xi.map((x) => x.element));
+    const everyone = squad
+      ? [...squad.players].sort((a, b) => a.slot - b.slot).map((x) => x.element)
+      : data.playerList
+          .filter((x) => data.owners.get(x.id) === entry)
+          .sort((a, b) => POSITION_ORDER[a.position] - POSITION_ORDER[b.position])
+          .map((x) => x.id);
+    return {
+      name: data.labels.get(entry) ?? "Someone",
+      xi,
+      bench: everyone
+        .filter((el) => !counted.has(el))
+        .map((element) => ({ element, points: expected(element) * gamesOf(data.players.get(element)?.teamId, gw).length })),
+    };
+  };
+  return (
+    <PredictedTeams
+      data={data}
+      home={side(m.homeEntry, m.home, p.homeXi)}
+      away={side(m.awayEntry, m.away, p.awayXi)}
+      note={m.home && m.away ? "The teams they picked." : "The best XI each squad could field. Real teams show after the deadline."}
+      why={(el) => {
+        const player = data.players.get(el);
+        return player ? explainPoints(player, data.players, gw, forecast, outlook, (id) => ctx.clubs.get(id)?.short ?? "?") : null;
+      }}
+      shirt={(x) => <Shirt teamId={x.teamId} gk={x.position === "GKP"} ctx={ctx} />}
+      news={(x) => <SheetTag p={x} ctx={ctx} />}
+      kickoff={(iso) => formatKickoff(iso, true)}
+    />
+  );
 }
 
 /** The predicted score, the winner in words and each side's chance. */

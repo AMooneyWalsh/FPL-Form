@@ -87,6 +87,25 @@ export function StatTile({ label, value, rank }: { label: string; value: string;
   );
 }
 
+/**
+ * Two to four ways of looking at the same thing, as one slim switch with a
+ * thumb that slides to the chosen one. For views within a card; use SubNav for
+ * sections of a page and .chips for filters.
+ */
+export function Segmented<T extends string>({ options, value, onChange, label }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string }) {
+  const at = options.findIndex((o) => o.id === value);
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      <span className="segmented-thumb" aria-hidden="true" style={{ width: `${100 / options.length}%`, transform: `translateX(${at * 100}%)` }} />
+      {options.map((o) => (
+        <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A section title with its controls (a Show filter, a picker, a Live tag) on the right. */
 export function SectionHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (

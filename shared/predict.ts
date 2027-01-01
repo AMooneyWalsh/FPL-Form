@@ -41,23 +41,22 @@ export function fixtureFactor(p: Player, gw: LiveGameweek, outlook: GameweekOutl
   return factor.reduce((s, x) => s + x, 0) / factor.length;
 }
 
-/**
- * What each player should score per game this gameweek: 0.6 x points per game +
- * 0.4 x form, half and half with FPL's forecast, then adjusted for how much
- * he's been playing and how hard his match is.
- */
-export function expectedPerGame(
-  players: Map<number, Player>,
-  gw: LiveGameweek,
-  forecast: Forecast | null,
-  outlook: GameweekOutlook | null,
-  chance: (p: Player) => number = () => 1,
-): ExpectedPerGame {
+/** FPL's chance of him playing, 0 to 1. Its own forecast already allows for this; our half needs it too. */
+export function chanceOfPlaying(p: Player): number {
+  if (isOut(p)) return 0;
+  return p.chanceNext === null ? 1 : p.chanceNext / 100;
+}
+
+const ownEstimate = (p: Player) => 0.6 * p.pointsPerGame + 0.4 * p.form;
+const minutesFactor = (share: number) => 1 - MINUTES_WEIGHT + MINUTES_WEIGHT * share;
+
+/** Form, season average, FPL's forecast and fitness, before minutes and fixtures. */
+function usualFor(players: Map<number, Player>, gw: LiveGameweek, forecast: Forecast | null): ExpectedPerGame {
   const theirs = forecastPoints(forecast, gw.event);
   const usual = usualPoints(
     (el) => {
       const p = players.get(el);
-      return p ? (0.6 * p.pointsPerGame + 0.4 * p.form) * chance(p) : 2;
+      return p ? ownEstimate(p) * chanceOfPlaying(p) : 2;
     },
     (el) => {
       const code = players.get(el)?.code;
@@ -65,18 +64,79 @@ export function expectedPerGame(
     },
     (el) => gamesOf(players.get(el)?.teamId, gw).length,
   );
-  if (outlook?.event !== gw.event) return usual;
   return (el) => {
     const p = players.get(el);
-    if (!p) return usual(el);
-    return usual(el) * (1 - MINUTES_WEIGHT + MINUTES_WEIGHT * minutesShare(p, outlook)) * fixtureFactor(p, gw, outlook);
+    // FPL's forecast can lag behind the injury news.
+    return p && isOut(p) ? 0 : usual(el);
   };
 }
 
-/** FPL's chance of him playing the next gameweek, 0 to 1. Its own forecast already allows for this; our half needs it too. */
-export function chanceOfPlaying(p: Player): number {
-  if (isOut(p)) return 0;
-  return p.chanceNext === null ? 1 : p.chanceNext / 100;
+/**
+ * What each player should score per game this gameweek: 0.6 x points per game +
+ * 0.4 x form, half and half with FPL's forecast, then adjusted for his
+ * fitness, how much he's been playing and how hard his match is.
+ */
+export function expectedPerGame(players: Map<number, Player>, gw: LiveGameweek, forecast: Forecast | null, outlook: GameweekOutlook | null): ExpectedPerGame {
+  const usual = usualFor(players, gw, forecast);
+  if (outlook?.event !== gw.event) return usual;
+  return (el) => {
+    const p = players.get(el);
+    return p ? usual(el) * minutesFactor(minutesShare(p, outlook)) * fixtureFactor(p, gw, outlook) : usual(el);
+  };
+}
+
+/** Where a player's expected points come from. usual + fitness + minutes + fixture = total, to one decimal place. */
+export interface PointsWhy {
+  usual: number;
+  fitness: number;
+  minutes: number;
+  fixture: number;
+  total: number;
+  /** Chance of playing, 0 to 1. */
+  chance: number;
+  /** FPL's own forecast for the gameweek, when it's part of `usual`. */
+  forecast: number | null;
+  /** Share of recent minutes, 0 to 1. Null when we don't know. */
+  share: number | null;
+  games: { fixture: number; opponent: string; home: boolean; difficulty: number | null; kickoff: string | null }[];
+}
+
+/** Explains expectedPerGame for one player, as steps that add up once rounded. */
+export function explainPoints(
+  p: Player,
+  players: Map<number, Player>,
+  gw: LiveGameweek,
+  forecast: Forecast | null,
+  outlookNow: GameweekOutlook | null,
+  clubName: (teamId: number) => string,
+): PointsWhy {
+  const outlook = outlookNow?.event === gw.event ? outlookNow : null;
+  const fixtures = gamesOf(p.teamId, gw);
+  const n = fixtures.length;
+  const chance = chanceOfPlaying(p);
+  const share = outlook ? minutesShare(p, outlook) : null;
+  const fit = usualFor(players, gw, forecast)(p.id) * n;
+  // FPL's forecast for a doubt is already marked down, so start from our own estimate.
+  const usual = chance < 1 ? ownEstimate(p) * n : fit;
+  const played = fit * (share === null ? 1 : minutesFactor(share));
+  const total = played * (outlook ? fixtureFactor(p, gw, outlook) : 1);
+  // Round the running totals, not the steps, so what's shown always adds up.
+  const r = (x: number) => Math.round(x * 10) / 10;
+  const step = (from: number, to: number) => r(r(to) - r(from));
+  return {
+    usual: r(usual),
+    fitness: step(usual, fit),
+    minutes: step(fit, played),
+    fixture: step(played, total),
+    total: r(total),
+    chance,
+    forecast: chance < 1 || p.code === undefined ? null : (forecastPoints(forecast, gw.event)?.[p.code] ?? null),
+    share,
+    games: fixtures.map((f) => {
+      const home = f.teamH === p.teamId;
+      return { fixture: f.id, opponent: clubName(home ? f.teamA : f.teamH), home, difficulty: outlook?.difficulty[f.id]?.[home ? 0 : 1] ?? null, kickoff: f.kickoff };
+    }),
+  };
 }
 
 /** The best legal XI on expected points, as a squad with everything still to play. */

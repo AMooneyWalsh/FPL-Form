@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveGameweek } from "./live";
-import { chanceOfPlaying, expectedPerGame, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
+import { expectedPerGame, explainPoints, fixtureFactor, forecastPoints, minutesShare, predictMatch, projectedSquad } from "./predict";
 import type { Player, SquadRules } from "./types";
 
 const rules = {
@@ -22,7 +22,7 @@ const match = (id: number, teamH: number, teamA: number) => ({ id, teamH, teamA,
 const gw = (...fixtures: ReturnType<typeof match>[]) => ({ event: 19, fixtures }) as unknown as LiveGameweek;
 const mapOf = (...lists: Player[][]) => new Map(lists.flat().map((p) => [p.id, p]));
 const run = (a: Player[], b: Player[], g: LiveGameweek) => {
-  const expected = expectedPerGame(mapOf(a, b), g, null, null, chanceOfPlaying);
+  const expected = expectedPerGame(mapOf(a, b), g, null, null);
   return predictMatch(projectedSquad(a, g, rules, expected), projectedSquad(b, g, rules, expected), g, expected);
 };
 
@@ -61,6 +61,27 @@ describe("minutes and fixtures", () => {
     expect(expectedPerGame(mapOf([p]), g, null, outlook)(1)).toBeCloseTo(3.3, 6);
     // The other side of the same match is hard.
     expect(fixtureFactor({ ...p, teamId: 2 }, g, outlook)).toBeCloseTo(0.9, 6);
+  });
+
+  it("explains a player's points in steps that add up", () => {
+    const why = explainPoints(p, mapOf([p]), g, null, outlook, (id) => `Club ${id}`);
+    expect(why).toMatchObject({ usual: 4, fitness: 0, minutes: -1, fixture: 0.3, total: 3.3, share: 0.5 });
+    expect(why.games).toMatchObject([{ opponent: "Club 2", home: true, difficulty: 2 }]);
+    for (let form = 0; form < 9; form += 0.37) {
+      for (const chanceNext of [null, 25, 75]) {
+        const q = { ...p, form, chanceNext };
+        const w = explainPoints(q, mapOf([q]), g, null, outlook, String);
+        expect(w.usual + w.fitness + w.minutes + w.fixture).toBeCloseTo(w.total, 6);
+        expect(w.total).toBeCloseTo(expectedPerGame(mapOf([q]), g, null, outlook)(1), 0);
+      }
+    }
+  });
+
+  it("gives an injured player nothing, even when FPL's forecast hasn't caught up", () => {
+    const hurt = { ...p, status: "i", chanceNext: 0 };
+    const late = { event: 19, points: { [hurt.code!]: 5 } };
+    expect(expectedPerGame(mapOf([hurt]), g, late, outlook)(1)).toBe(0);
+    expect(explainPoints(hurt, mapOf([hurt]), g, late, outlook, String)).toMatchObject({ usual: 4, fitness: -4, minutes: 0, fixture: 0, total: 0 });
   });
 
   it("averages a double's two matches", () => {
