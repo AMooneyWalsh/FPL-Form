@@ -27,6 +27,8 @@ Check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9]|bor
 | **Live** | `--live` | Happening now (same red as bad, by football convention) |
 | Text on fills | `--on-color` (white), `--ink` (dark) | Text on a solid coloured badge |
 | Football | `--bonus`, `--yellow-card`, `--fdr-1` to `--fdr-5` | Bonus badge, cards, fixture difficulty |
+| Match sides | `--side-home`, `--side-away` | The two sides of a match as bars: win chance, points by position |
+| Pitch | `--pitch`, `--pitch-stripe` | The pitch view only |
 | Charts | `--series-1` to `--series-4`, `--net-edge` | Series 1 is always the viewer, series 2 whoever they compare with |
 | Chance grids | `--good`, `--neutral`, `--bad` mixed into `--surface` | League > Odds "Every finishing place": prize places green, mid-table grey, forfeits red, darker = likelier |
 
@@ -63,6 +65,7 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 |---|---|
 | `SubNav` | The sticky chip menu under the tabs. One per tab. |
 | `MenuButton` (`SiteMenu.tsx`) | The ☰ in the header: every page grouped by tab, each with a one-line `hint`. Tabs and menu both read `SITE`, so a new section only needs adding to its tab's `*_VIEWS` list with a hint. |
+| `Segmented` | A slim switch between two to four views of the same thing inside a card (Positions / Line-ups / Pitch on a predicted match). Not for page sections (`SubNav`) or filters (`.chips`). |
 | `SectionHead` | A section title (`h2`) with its controls on the right (Show filter, picker, Live tag). |
 | `Explainer` | "How this works": anything longer than one line of hint goes in here, folded away. Numbers first, explanation on request. |
 | `FoldSection` | A titled group that folds away with a count, e.g. "Gameweek 5 · 12 battles". Newest open, older folded. |
