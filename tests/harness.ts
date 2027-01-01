@@ -40,6 +40,19 @@ export const PAGES = [
   "player/1",
 ];
 
+/**
+ * The site uses each phone's own font. Tests use one fixed font instead, so
+ * words take up the same room, and pictures match, on any machine.
+ */
+const FONT = `<style>${["latin", "latin-ext"]
+  .map(
+    (set) => `@font-face{font-family:"Test Font";font-weight:100 900;font-display:block;src:url(/test-font-${set}.woff2);unicode-range:${
+      set === "latin" ? "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215" : "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB"
+    }}`,
+  )
+  .join("")}body{font-family:"Test Font",sans-serif!important}</style>`;
+const fontFile = (set: string) => fileURLToPath(new URL(`../node_modules/@fontsource-variable/inter/files/inter-${set}-wght-normal.woff2`, import.meta.url));
+
 /** A stand-in shirt, a different colour for each club, so tests never need FPL's pictures. */
 const shirt = (code: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="66" height="87"><path d="M14 8 2 24l11 8v50h40V32l11-8L52 8 40 4q-7 8-14 0z" fill="hsl(${(parseInt(code) * 47) % 360} 65% 48%)"/></svg>`;
@@ -74,8 +87,10 @@ export const test = base.extend<{ site: Site }>({
     // The pages come with the real security headers, so a rule that blocks something we need fails here first.
     await page.route("http://localhost:4173/", async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, headers: { ...response.headers(), ...SECURITY_HEADERS } });
+      const body = (await response.text()).replace("</head>", `${FONT}</head>`);
+      await route.fulfill({ response, body, headers: { ...response.headers(), ...SECURITY_HEADERS } });
     });
+    await page.route("**/test-font-*.woff2", (route) => route.fulfill({ contentType: "font/woff2", path: fontFile(/font-(.*)\.woff2/.exec(route.request().url())![1]) }));
     await page.route("**/api/**", async (route) => {
       const name = new URL(route.request().url()).pathname.slice(5).replace(/\//g, "_");
       const broken = now.fail?.(name);

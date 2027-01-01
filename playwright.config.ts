@@ -23,6 +23,8 @@ export default defineConfig({
     timezoneId: "Europe/London",
     locale: "en-GB",
     trace: "off",
+    // The same letter shapes on every machine, whatever its font settings.
+    launchOptions: { args: ["--font-render-hinting=none", "--disable-lcd-text"] },
   },
   webServer: { command: "npx vite preview --port 4173 --strictPort", url: "http://localhost:4173", reuseExistingServer: !process.env.CI },
 });
