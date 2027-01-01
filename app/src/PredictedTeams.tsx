@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { PITCH_LABELS, pitchKey, type PitchState } from "../../shared/share";
 import type { PointsWhy, PredictedPlayer } from "../../shared/predict";
 import type { Player } from "../../shared/types";
 import { InjuryFlag, PlayerName, Segmented } from "./bits";
@@ -29,7 +30,12 @@ function savedView(key: string, usual: View): View {
 export interface TeamPlayer extends PredictedPlayer {
   /** Points scored. Null while his match is still to come, left out before the gameweek starts. */
   scored?: number | null;
+  /** Where his gameweek is: playing, played, to play... */
+  state?: PitchState;
 }
+
+/** Is the pitch what a match opens to? (Its Share button then starts on the pitch picture.) */
+export const pitchIsOpen = (live: boolean) => savedView(live ? "match-view" : "prediction-view", "positions") === "pitch";
 
 export interface PredictedSide {
   name: string;
@@ -256,14 +262,17 @@ function PitchView({ home, away, s }: { home: PredictedSide; away: PredictedSide
               <button
                 key={p.element}
                 type="button"
-                className={`pt-token ${picked === p ? "on" : ""}`}
+                className={`pt-token ${p.state ?? ""} ${picked === p ? "on" : ""}`}
                 aria-expanded={picked === p}
                 onClick={() => s.pick(p.element)}
               >
                 {s.shirt(player)}
-                <strong>{p.scored === undefined ? p.points.toFixed(1) : (p.scored ?? "–")}</strong>
+                <span className="pt-token-nums">
+                  <strong className={`pt-pts ${p.state ?? ""}`}>{p.scored === undefined ? p.points.toFixed(1) : (p.scored ?? "–")}</strong>
+                  {p.scored !== undefined && <span>{p.points.toFixed(1)}</span>}
+                </span>
                 <span className="pt-token-name">{player.name}</span>
-                {p.scored !== undefined && <span className="pt-token-xp">xP {p.points.toFixed(1)}</span>}
+                {p.state && <span className="sr-only">{PITCH_LABELS[p.state]}</span>}
               </button>
             );
           })}
@@ -272,17 +281,30 @@ function PitchView({ home, away, s }: { home: PredictedSide; away: PredictedSide
       </Fragment>
     );
   };
+  const key = pitchKey([home, away].flatMap((side) => (side.counting ?? side.xi).map((p) => p.state)));
   return (
-    <div className="pt-pitch">
-      <div className="pt-half">
-        <span className="pt-side">{home.name}</span>
-        {POSITIONS.map((pos) => line(home, pos))}
+    <>
+      <div className="pt-pitch">
+        <div className="pt-half">
+          <span className="pt-side">{home.name}</span>
+          {POSITIONS.map((pos) => line(home, pos))}
+        </div>
+        <div className="pt-half">
+          {[...POSITIONS].reverse().map((pos) => line(away, pos))}
+          <span className="pt-side bottom">{away.name}</span>
+        </div>
       </div>
-      <div className="pt-half">
-        {[...POSITIONS].reverse().map((pos) => line(away, pos))}
-        <span className="pt-side bottom">{away.name}</span>
-      </div>
-    </div>
+      {key.length > 0 && (
+        <p className="pt-key">
+          {key.map((state) => (
+            <span key={state}>
+              <i className={`pt-pts ${state}`} aria-hidden="true" /> {PITCH_LABELS[state]}
+            </span>
+          ))}
+          <span>Small number: xP</span>
+        </p>
+      )}
+    </>
   );
 }
 

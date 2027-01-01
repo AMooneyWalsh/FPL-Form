@@ -2,11 +2,13 @@
 // trade verdict, a manager card). This file decides the words and numbers on
 // them; app/src/share.ts draws them. See docs/share-cards.md.
 
-import type { LiveMatch, LiveSquad } from "./live";
+import type { Fact } from "./matchstory";
+import type { LiveMatch, LivePlayer, LiveSquad, PlayerStatus } from "./live";
 import type { TradeSide, TradeVerdict } from "./moves";
+import { POSITIONS, type Position } from "./scoring";
 import type { PredictedPlayer, Prediction } from "./predict";
 import type { RecapMatch, RecapWords } from "./recap";
-import { asPercents } from "./winchance";
+import { asPercents, type WinChance } from "./winchance";
 
 // ---------------------------------------------------------------- what a card holds
 
@@ -51,7 +53,13 @@ export type ShareBlock =
   | HeatBlock
   | BoardsBlock
   | PillsBlock
-  | ColumnsBlock;
+  | ColumnsBlock
+  | PitchBlock
+  | ScoreboardBlock
+  | SquadsBlock
+  | BattleBlock
+  | FactsBlock
+  | ScoresBlock;
 
 /** Two sides next to each other with a big number each: a match, a trade. */
 export interface VersusBlock {
@@ -81,9 +89,124 @@ export interface VersusSide {
 export interface ShareRow {
   label: string;
   value?: string;
+  /** Quieter, after the label: who owns the player. */
+  detail?: string;
+  /** A player's shirt before the label. */
+  shirt?: PlayerShirt;
   tone?: ShareTone;
   /** The viewer's own team: picked out in purple, as on the site. */
   mine?: boolean;
+}
+
+/** Where a player's gameweek is, as the pitch shows it. */
+export type PitchState = "playing" | "played" | "waiting" | "bench" | "off";
+
+export const PITCH_LABELS: Record<PitchState, string> = {
+  playing: "Playing",
+  bench: "On the bench",
+  played: "Played",
+  waiting: "To play",
+  off: "Didn't play",
+};
+
+export function pitchState(status: PlayerStatus): PitchState {
+  if (status === "playing" || status === "played") return status;
+  if (status === "to-play") return "waiting";
+  return status === "on-bench" ? "bench" : "off";
+}
+
+/** The states on a pitch, in a fixed order, for the key under it. */
+export function pitchKey(states: (PitchState | undefined)[]): PitchState[] {
+  return (Object.keys(PITCH_LABELS) as PitchState[]).filter((s) => states.includes(s));
+}
+
+/** A shirt picture, and the club's letters to draw if it doesn't load. */
+export interface PlayerShirt {
+  src: string;
+  club: string;
+}
+
+/** A player in a match: shirt, name, points and (small) expected points. */
+export interface CardPlayer {
+  name: string;
+  shirt?: PlayerShirt;
+  value: string;
+  /** Expected points, next to the real ones. */
+  xp?: string;
+  /** Left out on a prediction: nobody has played. */
+  state?: PitchState;
+}
+
+/** The top of every match picture: both sides, the score, and how it stands. */
+export interface ScoreboardBlock {
+  kind: "scoreboard";
+  sides: [ScoreboardSide, ScoreboardSide];
+  /** 0 or 1: the side in front, whose score stands out. Null when level. */
+  leader: 0 | 1 | null;
+  /** "Daire leads by 2", "Michael won by 14". */
+  summary: string;
+  /** Expected points, under the score. */
+  xp?: [string, string];
+  /** Whole percentages, drawn as a bar. */
+  chance?: { home: number; draw: number; away: number };
+}
+
+export interface ScoreboardSide {
+  name: string;
+  team?: string;
+  /** "1st · 12-1-6". */
+  record?: string;
+  score: string;
+  /** "9 to play". */
+  note?: string;
+}
+
+/** Both sides' players in two columns, with the bench under them on the full picture. */
+export interface SquadsBlock {
+  kind: "squads";
+  title?: string;
+  sides: [CardPlayer[], CardPlayer[]];
+  bench?: [CardPlayer[], CardPlayer[]];
+  /** The points are expected ones, as nothing has been played. */
+  predicted?: boolean;
+}
+
+/** A few short lines, each with what it's about in front: "Star", "Last met". */
+export interface FactsBlock {
+  kind: "facts";
+  title: string;
+  facts: Fact[];
+}
+
+/** Every match of a gameweek, one to a row. */
+export interface ScoresBlock {
+  kind: "scores";
+  rows: {
+    names: [string, string];
+    scores: [string, string];
+    leader: 0 | 1 | null;
+    /** Under each name: "9 to play", "79%". */
+    notes?: [string, string];
+    /** Whole percentages, drawn as a thin bar. */
+    chance?: { home: number; draw: number; away: number };
+    mine?: boolean;
+  }[];
+}
+
+/** Position by position, as bars out from the middle. A mark shows what was expected. */
+export interface BattleBlock {
+  kind: "battle";
+  title: string;
+  rows: { label: string; values: [number, number]; expected?: [number, number] }[];
+  decimals: number;
+}
+
+/** Two XIs on a pitch, home from the top down and away from the bottom up. */
+export interface PitchBlock {
+  kind: "pitch";
+  names: [string, string];
+  /** Each side's keeper, defenders, midfielders and forwards. */
+  sides: [CardPlayer[][], CardPlayer[][]];
 }
 
 /** One big statement, e.g. a trade verdict, with a line of explanation under it. */
@@ -280,6 +403,8 @@ export interface ShareNames {
   teams: Map<number, string>;
   /** Player names keyed by FPL player id. */
   players: Map<number, string>;
+  /** Each player's shirt and position, keyed by FPL player id. */
+  looks?: Map<number, PlayerShirt & { position: Position }>;
 }
 
 // ---------------------------------------------------------------- match result
@@ -296,117 +421,256 @@ const MATCH_TAGS: Record<MatchState, ShareTag> = {
   final: { text: "Final", tone: "neutral" },
 };
 
+/** The three pictures of a match. Each starts with the same scoreboard. */
+export type MatchView = "phone" | "full" | "pitch";
+
+export interface MatchOptions {
+  view?: MatchView;
+  /** A player's expected points at the deadline, if they were saved. */
+  xp?: ((p: LivePlayer) => number) | null;
+  /** Each side's chance of winning, while it can still change. */
+  chance?: WinChance | null;
+  /** "1st · 12-1-6" for a manager. */
+  record?: (entry: number) => string | undefined;
+  /** What's worth saying at this point in the gameweek (matchstory.ts), most telling first. */
+  facts?: Fact[];
+  /** "First kick-off Sat 3 Jan, 12:30". */
+  subtitle?: string;
+}
+
+/** A player with the numbers behind his row, for sorting and adding up. */
+interface Entrant {
+  position: Position;
+  points: number;
+  expected?: number;
+  row: CardPlayer;
+}
+
+const KEY_PLAYERS = 5;
+const POSITION_LABELS: Record<Position, string> = { GKP: "Keeper", DEF: "Defence", MID: "Midfield", FWD: "Attack" };
+
+const sum = (ns: number[]) => ns.reduce((n, x) => n + x, 0);
+
+/** Most points first, then whoever is expected to do most. */
+function keyPlayers(list: Entrant[], n: number): Entrant[] {
+  return [...list].sort((a, b) => b.points - a.points || (b.expected ?? 0) - (a.expected ?? 0)).slice(0, n);
+}
+
+type Moment = "before" | "during" | "after";
+
+const STORY_TITLES: Record<Moment, string> = { before: "The match-up", during: "How it stands", after: "How it was won" };
+/** Facts that fit a phone picture. The full one has them all. */
+const PHONE_FACTS = 3;
+
 /**
- * A head to head match: both scores, who won (or is ahead) and each side's top
- * three scorers. Full lists every player instead: the XI that counts in team
- * order, then the ones who didn't count (bench, or subbed off), greyed.
+ * What goes under the scoreboard. A pitch is always both XIs. The other two
+ * follow the gameweek: before it, the match-up and who to watch; during it,
+ * who's on now and who's left; after it, how it was won and who by.
  */
-export function matchCard(m: LiveMatch, event: number, state: MatchState, names: ShareNames, full = false): ShareCard {
+function matchBlocks(
+  view: MatchView,
+  moment: Moment,
+  teams: [string, string],
+  sides: [Entrant[], Entrant[]],
+  bench: [Entrant[], Entrant[]] | undefined,
+  battle: BattleBlock,
+  facts: Fact[] = [],
+): ShareBlock[] {
+  const rows = (list: Entrant[]) => list.map((p) => p.row);
+  const predicted = moment === "before";
+  if (view === "pitch") {
+    const lines = (list: Entrant[]) => POSITIONS.map((pos) => rows(list.filter((p) => p.position === pos)));
+    return [{ kind: "pitch", names: teams, sides: [lines(sides[0]), lines(sides[1])] }];
+  }
+  const story = (list: Fact[]): ShareBlock[] => (list.length > 0 ? [{ kind: "facts", title: STORY_TITLES[moment], facts: list }] : []);
+  if (view === "full") return [...story(facts), { kind: "squads", sides: [rows(sides[0]), rows(sides[1])], bench: bench && [rows(bench[0]), rows(bench[1])], predicted }, battle];
+  const top = story(facts.slice(0, PHONE_FACTS));
+  const pair = (title: string, pick: (list: Entrant[]) => Entrant[]): ShareBlock[] => {
+    const both: [CardPlayer[], CardPlayer[]] = [rows(pick(sides[0])), rows(pick(sides[1]))];
+    return both[0].length + both[1].length > 0 ? [{ kind: "squads", title, sides: both, predicted }] : [];
+  };
+  if (moment !== "during") return [...top, ...pair(predicted ? "Ones to watch" : "Top scorers", (l) => keyPlayers(l, KEY_PLAYERS)), battle];
+  const left = (p: Entrant) => p.row.state === "playing" || p.row.state === "waiting" || p.row.state === "bench";
+  const onFirst = (p: Entrant) => (p.row.state === "waiting" ? 1 : 0);
+  return [
+    ...top,
+    ...pair("Still to come", (l) => l.filter(left).sort((a, b) => onFirst(a) - onFirst(b) || (b.expected ?? 0) - (a.expected ?? 0)).slice(0, 6)),
+    ...pair("Done", (l) => keyPlayers(l.filter((p) => !left(p)), 4)),
+  ];
+}
+
+const fileEnd = (view: MatchView) => (view === "phone" ? "" : ` ${view}`);
+
+/**
+ * A head to head match that has started: the score, who's in front and by how
+ * much, then the key players (phone), everyone (full) or both XIs on a pitch.
+ */
+export function matchCard(m: LiveMatch, event: number, state: MatchState, names: ShareNames, o: MatchOptions = {}): ShareCard {
+  const view = o.view ?? "phone";
   const h = m.home?.score ?? 0;
   const a = m.away?.score ?? 0;
   const home = names.managers.get(m.homeEntry) ?? "Someone";
   const away = names.managers.get(m.awayEntry) ?? "Someone";
-  const side = (entry: number, squad: LiveSquad | null, mine: number, theirs: number): VersusSide => {
-    const decided = state !== "live";
-    const badge: ShareTag | undefined = decided
-      ? mine > theirs
-        ? { text: "Won", tone: "good" }
-        : mine < theirs
-          ? { text: "Lost", tone: "bad" }
-          : { text: "Draw", tone: "neutral" }
-      : mine > theirs
-        ? { text: "Ahead", tone: "good" }
-        : undefined;
+  const ahead = h >= a ? home : away;
+  const live = state === "live";
+  const entrant = (p: LivePlayer): Entrant => {
+    const expected = o.xp?.(p);
+    const look = names.looks?.get(p.element);
     return {
-      name: names.managers.get(entry) ?? "Someone",
-      detail: names.teams.get(entry),
-      big: String(mine),
-      highlight: mine > theirs,
-      // Outlined until FPL confirms the gameweek, as on the site.
-      badge: badge && { ...badge, outline: state !== "final" },
-      note: state === "live" && squad ? (squad.toPlay > 0 ? `${squad.toPlay} still to play` : "All played") : undefined,
-      rows: full
-        ? everyone(squad).flatMap((p, i, all) => [
-            // A "Bench" line before the first player who didn't count.
-            ...(!p.counts && (i === 0 || all[i - 1].counts) ? [{ label: "Bench", tone: "neutral" as const }] : []),
-            { label: names.players.get(p.element) ?? "Someone", value: String(p.points) },
-          ])
-        : topScorers(squad, 3).map((p) => ({ label: names.players.get(p.element) ?? "Someone", value: String(p.points) })),
-      empty: "No points yet",
+      position: p.position,
+      points: p.points,
+      expected,
+      row: {
+        name: names.players.get(p.element) ?? "Someone",
+        shirt: look && { src: look.src, club: look.club },
+        value: p.status === "to-play" && p.points === 0 ? "–" : String(p.points),
+        xp: expected?.toFixed(1),
+        state: pitchState(p.status),
+      },
     };
   };
+  const pick = (squad: LiveSquad | null, counts: boolean) => everyone(squad).filter((p) => p.counts === counts);
+  const side = (entry: number, name: string, squad: LiveSquad | null, score: number): ScoreboardSide => ({
+    name,
+    team: names.teams.get(entry),
+    record: o.record?.(entry),
+    score: String(score),
+    note: live && squad ? (squad.toPlay > 0 ? `${squad.toPlay} to play` : "All played") : undefined,
+  });
+  const byPosition = (squad: LiveSquad | null, pos: Position) => sum(pick(squad, true).filter((p) => p.position === pos).map((p) => p.points));
+  // Expected points are for the XI that was picked, before any subs.
+  const expectedAt = (squad: LiveSquad | null, pos: Position) => sum((squad?.players ?? []).filter((p) => p.slot <= 11 && p.position === pos).map((p) => o.xp?.(p) ?? 0));
   const score = `${home} ${h}-${a} ${away}`;
   return {
     kicker: names.league,
     title: `Gameweek ${event}`,
     tag: MATCH_TAGS[state],
-    blocks: [{ kind: "versus", sides: [side(m.homeEntry, m.home, h, a), side(m.awayEntry, m.away, a, h)] }],
-    caption:
-      state === "live"
-        ? `Gameweek ${event}, live: ${score}`
-        : h === a
-          ? `${home} and ${away} drew ${h}-${a} in gameweek ${event}.`
-          : h > a
-            ? `${home} beat ${away} ${h}-${a} in gameweek ${event}.`
-            : `${away} beat ${home} ${a}-${h} in gameweek ${event}.`,
-    file: slug(`gw${event} ${home} v ${away}${full ? " full" : ""}`),
+    blocks: [
+      {
+        kind: "scoreboard",
+        sides: [side(m.homeEntry, home, m.home, h), side(m.awayEntry, away, m.away, a)],
+        leader: h === a ? null : h > a ? 0 : 1,
+        summary: h === a ? (live ? "Level" : "A draw") : `${ahead} ${live ? "leads" : "won"} by ${Math.abs(h - a)}`,
+        xp: o.xp && m.home && m.away ? [expectedTotal(m.home, o.xp).toFixed(1), expectedTotal(m.away, o.xp).toFixed(1)] : undefined,
+        chance: o.chance ? asPercents(o.chance) : undefined,
+      },
+      ...matchBlocks(
+        view,
+        live ? "during" : "after",
+        [home, away],
+        [pick(m.home, true).map(entrant), pick(m.away, true).map(entrant)],
+        [pick(m.home, false).map(entrant), pick(m.away, false).map(entrant)],
+        {
+          kind: "battle",
+          title: "Position by position",
+          decimals: 0,
+          rows: POSITIONS.map((pos) => ({
+            label: POSITION_LABELS[pos],
+            values: [byPosition(m.home, pos), byPosition(m.away, pos)],
+            expected: o.xp ? [expectedAt(m.home, pos), expectedAt(m.away, pos)] : undefined,
+          })),
+        },
+        o.facts,
+      ),
+    ],
+    caption: live
+      ? `Gameweek ${event}, live: ${score}${m.home && m.away ? `. Still to play: ${home} ${m.home.toPlay}, ${away} ${m.away.toPlay}` : ""}.`
+      : h === a
+        ? `${home} and ${away} drew ${h}-${a} in gameweek ${event}.`
+        : h > a
+          ? `${home} beat ${away} ${h}-${a} in gameweek ${event}.`
+          : `${away} beat ${home} ${a}-${h} in gameweek ${event}.`,
+    file: slug(`gw${event} ${home} v ${away}${fileEnd(view)}`),
   };
 }
 
-/**
- * A match that hasn't kicked off: the predicted score, who should win, each
- * side's chance and the three players expected to do most. Full lists the XI.
- */
-export function predictionCard(m: Pick<LiveMatch, "homeEntry" | "awayEntry">, event: number, p: Prediction, names: ShareNames, full = false): ShareCard {
+/** A match that hasn't kicked off: the same pictures, with expected points for scores. */
+export function predictionCard(
+  m: Pick<LiveMatch, "homeEntry" | "awayEntry">,
+  event: number,
+  p: Prediction,
+  names: ShareNames,
+  o: Pick<MatchOptions, "view" | "record" | "facts" | "subtitle"> = {},
+): ShareCard {
+  const view = o.view ?? "phone";
   const home = names.managers.get(m.homeEntry) ?? "Someone";
   const away = names.managers.get(m.awayEntry) ?? "Someone";
-  const chance = asPercents(p.chance);
-  const side = (entry: number, name: string, points: number, percent: number, wins: boolean, xi: PredictedPlayer[]): VersusSide => ({
-    name,
-    detail: names.teams.get(entry),
-    big: points.toFixed(1),
-    highlight: wins,
-    // Always outlined: nothing has happened yet.
-    badge: { text: `${percent}% to win`, tone: wins ? "good" : "neutral", outline: true },
-    rows: (full ? xi : [...xi].sort((a, b) => b.points - a.points).slice(0, 3)).map((x) => ({
-      label: names.players.get(x.element) ?? "Someone",
-      value: x.points.toFixed(1),
-    })),
-  });
+  const xi = (list: PredictedPlayer[]): Entrant[] =>
+    list.map((x) => {
+      const look = names.looks?.get(x.element);
+      return {
+        position: look?.position ?? "MID",
+        points: x.points,
+        row: { name: names.players.get(x.element) ?? "Someone", shirt: look && { src: look.src, club: look.club }, value: x.points.toFixed(1) },
+      };
+    });
+  const sides: [Entrant[], Entrant[]] = [xi(p.homeXi), xi(p.awayXi)];
+  const at = (list: Entrant[], pos: Position) => sum(list.filter((x) => x.position === pos).map((x) => x.points));
   const winner = p.winner === null ? null : p.winner === "home" ? home : away;
-  const score = `${home} ${p.home.toFixed(1)}-${p.away.toFixed(1)} ${away}`;
+  const side = (entry: number, name: string, points: number): ScoreboardSide => ({
+    name,
+    team: names.teams.get(entry),
+    record: o.record?.(entry),
+    score: points.toFixed(1),
+  });
   return {
     kicker: names.league,
     title: `Gameweek ${event}`,
-    subtitle: winner === null ? "Too close to call" : `Predicted winner: ${winner}`,
+    subtitle: o.subtitle,
     tag: { text: "Prediction", tone: "neutral" },
     blocks: [
       {
-        kind: "versus",
-        sides: [
-          side(m.homeEntry, home, p.home, chance.home, p.winner === "home", p.homeXi),
-          side(m.awayEntry, away, p.away, chance.away, p.winner === "away", p.awayXi),
-        ],
+        kind: "scoreboard",
+        sides: [side(m.homeEntry, home, p.home), side(m.awayEntry, away, p.away)],
+        leader: p.winner === null ? null : p.winner === "home" ? 0 : 1,
+        summary: winner === null ? "Too close to call" : `${winner} to win by ${Math.abs(p.home - p.away).toFixed(1)}`,
+        chance: asPercents(p.chance),
       },
+      ...matchBlocks(view, "before", [home, away], sides, undefined, {
+        kind: "battle",
+        title: "Position by position",
+        decimals: 1,
+        rows: POSITIONS.map((pos) => ({ label: POSITION_LABELS[pos], values: [at(sides[0], pos), at(sides[1], pos)] })),
+      }, o.facts),
     ],
-    caption: `Gameweek ${event} prediction: ${score}.`,
-    file: slug(`gw${event} prediction ${home} v ${away}${full ? " full" : ""}`),
+    caption: winner
+      ? `Gameweek ${event}: ${winner} ${asPercents(p.chance)[p.winner!]}% to beat ${winner === home ? away : home}. Predicted ${home} ${p.home.toFixed(1)}-${p.away.toFixed(1)} ${away}.`
+      : `Gameweek ${event}: ${home} v ${away} is too close to call. Predicted ${p.home.toFixed(1)} each.`,
+    file: slug(`gw${event} prediction ${home} v ${away}${fileEnd(view)}`),
   };
+}
+
+/** A whole gameweek on one picture: predictions before it, scores during it, results after. */
+export function roundCard(event: number, moment: Moment, final: boolean, rows: ScoresBlock["rows"], facts: Fact[], league: string, subtitle?: string): ShareCard {
+  const what = { before: "predictions", during: "scores", after: "results" }[moment];
+  const line = (r: ScoresBlock["rows"][number]) => `${r.names[0]} ${r.scores[0]}-${r.scores[1]} ${r.names[1]}`;
+  return {
+    kicker: league,
+    title: `Gameweek ${event} ${what}`,
+    subtitle,
+    tag: moment === "before" ? { text: "Prediction", tone: "neutral" } : MATCH_TAGS[moment === "during" ? "live" : final ? "final" : "done"],
+    blocks: [{ kind: "scores", rows }, ...(facts.length > 0 ? [{ kind: "facts" as const, title: { before: "Worth watching", during: "So far", after: "The week" }[moment], facts }] : [])],
+    caption: `Gameweek ${event} ${what}: ${rows.map(line).join(", ")}.`,
+    file: slug(`gw${event} ${what}`),
+  };
+}
+
+/** What a squad was expected to score with the XI its manager picked, before any subs. */
+export function expectedTotal(squad: LiveSquad, xp: (p: LivePlayer) => number): number {
+  return sum(squad.players.filter((p) => p.slot <= 11).map(xp));
 }
 
 /** Every player in a squad: those who count in team order, then the rest in bench order. */
 function everyone(squad: LiveSquad | null): LiveSquad["players"] {
   if (!squad) return [];
-  return [...squad.players].sort((a, b) => Number(b.counts) - Number(a.counts) || a.slot - b.slot);
+  const place = (p: LivePlayer) => (p.counts ? POSITIONS.indexOf(p.position) * 100 : 1000) + p.slot;
+  return [...squad.players].sort((a, b) => place(a) - place(b));
 }
 
-/** The players who scored most in the XI that counts. Nobody on nil or less. */
-export function topScorers(squad: LiveSquad | null, n: number): { element: number; points: number }[] {
-  if (!squad) return [];
-  return squad.players
-    .filter((p) => p.counts && p.points > 0)
-    .sort((a, b) => b.points - a.points || a.slot - b.slot)
-    .slice(0, n);
+/** A player's shirt for a row, if we know his club. */
+export function shirtOf(names: ShareNames, element: number): PlayerShirt | undefined {
+  const look = names.looks?.get(element);
+  return look && { src: look.src, club: look.club };
 }
 
 // ---------------------------------------------------------------- trade verdict
@@ -425,6 +689,7 @@ export function tradeCard(v: TradeVerdict, names: ShareNames): ShareCard {
     highlight: !v.pending && v.winner === s.entryId,
     rows: s.received.map((p) => ({
       label: names.players.get(p.element) ?? "Someone",
+      shirt: shirtOf(names, p.element),
       value: v.pending ? undefined : String(Math.round(p.value)),
     })),
   });

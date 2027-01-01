@@ -128,6 +128,11 @@ Read `CLAUDE.md` first, then this. The owner is not technical: explain in plain 
 - ☰ menu has a "What's new" list at the top: `WHATS_NEW` in `SiteMenu.tsx`. **Add a dated line there whenever a feature ships.**
 - Shorter chip labels ("Checker", "Partners", "H2H"); the deadline bar also shows the next other deadline on wide enough screens.
 
+### Share pictures redesigned, condensed pitch (1 Jan)
+
+- All share pictures have one look now, and match pictures say different things before, during and after a gameweek (`shared/matchstory.ts`). "Share all" on Live > Matches draws the whole round. Rules in `docs/share-cards.md`; the owner has high standards here, so look at the actual pictures after any change.
+- The on-page pitch is shorter and shows who's playing, played, to play or didn't play.
+
 ### Share: phone size or full data (14 Dec)
 
 - Every Share button with more to show offers "Phone size" (the old picture) or "Full data" (everything, often a wide picture). See `docs/share-cards.md`.

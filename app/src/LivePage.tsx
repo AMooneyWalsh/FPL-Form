@@ -23,16 +23,18 @@ import {
   type SheetSpot,
   weekStanding,
 } from "../../shared/live";
-import { matchCard, predictionCard, type ShareBlock } from "../../shared/share";
+import { expectedTotal, matchCard, pitchState, predictionCard, roundCard, shirtOf, type ScoresBlock, type MatchView, type ShareBlock } from "../../shared/share";
 import { computeStandings, type StandingRow } from "../../shared/standings";
 import type { Envelope, Forecast, GameweekOutlook, PredictionSnapshot, Player, TeamSheets } from "../../shared/types";
 import { useApi } from "./api";
+import { afterFacts, beforeFacts, chanceBefore, duringFacts, UPSET, type Fact, type StoryNames } from "../../shared/matchstory";
 import { ordinal } from "../../shared/recap";
+import { POSITIONS, type Position } from "../../shared/scoring";
 import { Explainer, InjuryFlag, Manager, PlayerName, SectionHead, StatTile, SubNav, Tag, type TagTone } from "./bits";
 import type { LeagueData } from "./data";
-import { ShareButton, shareNames } from "./ShareButton";
+import { ShareButton, shareNames, shirtUrl } from "./ShareButton";
 import { linesRows, sectionCard, signed } from "./shareCards";
-import { PredictedTeams, type PredictedSide, type TeamPlayer } from "./PredictedTeams";
+import { PredictedTeams, pitchIsOpen, type PredictedSide, type TeamPlayer } from "./PredictedTeams";
 import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
@@ -303,6 +305,9 @@ function MatchesView({ ctx, next }: { ctx: Ctx; next: LiveGameweek | null }) {
           <span className={`phase phase-${phase}`}>
             {phase === "live" ? "Live" : phase === "done" ? "Finished" : "Not started"}
           </span>
+          {(phase === "upcoming" ? !ctx.forecastLoading && gw.fixtures.length > 0 : hasLineups) && (
+            <ShareButton what={`all of gameweek ${gw.event}`} label="Share all" card={() => roundShare(ctx, ordered)} />
+          )}
         </SectionHead>
         <p className="hint">
           {phase === "live" && `${played} of ${gw.fixtures.length} matches finished · updates every 30 seconds.`}
@@ -483,6 +488,19 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
   const final = gwConfirmed(ctx);
   const prediction = useMemo(() => (phase === "upcoming" ? predictionFor(m, ctx.gw, ctx) : null), [m, ctx, phase]);
   const expected = useMemo(() => (phase === "upcoming" ? null : expectedTotals(m, ctx)), [m, ctx, phase]);
+  const record = (entry: number) => {
+    const row = ctx.table.find((r) => r.entryId === entry);
+    return row && row.played > 0 ? `${ordinal(row.rank)} · ${row.won}-${row.drawn}-${row.lost}` : undefined;
+  };
+  const predicted = (view: MatchView) => predictionCard(m, ctx.gw.event, prediction!, shareNames(ctx.data), { view, record, facts: predictionFacts(m, prediction!, ctx), subtitle: kickoffLine(ctx) });
+  const played = (view: MatchView) =>
+    matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data), {
+      view,
+      record,
+      xp: expectedAtDeadline(ctx),
+      chance: !decided && m.home && m.away ? winChance(m.home, m.away, ctx.gw, expectedFor(ctx)) : null,
+      facts: m.home && m.away ? playedFacts(m.home, m.away, decided, ctx) : undefined,
+    });
   return (
     <article className={`card match ${isMine ? "mine-card" : ""}`}>
       <button className="lv-head" data-card={card} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -521,8 +539,10 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
           <div className="share-row lv-share">
             <ShareButton
               what={`the prediction for ${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
-              card={() => predictionCard(m, ctx.gw.event, prediction, shareNames(ctx.data))}
-              full={() => predictionCard(m, ctx.gw.event, prediction, shareNames(ctx.data), true)}
+              card={() => predicted("phone")}
+              full={() => predicted("full")}
+              pitch={() => predicted("pitch")}
+              pitchFirst={() => open && pitchIsOpen(false)}
             />
           </div>
         </>
@@ -532,8 +552,10 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
         <div className="share-row lv-share">
           <ShareButton
             what={`${ctx.data.labels.get(m.homeEntry)} v ${ctx.data.labels.get(m.awayEntry)}`}
-            card={() => matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data))}
-            full={() => matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data), true)}
+            card={() => played("phone")}
+            full={() => played("full")}
+            pitch={() => played("pitch")}
+            pitchFirst={() => open && expected !== null && pitchIsOpen(true)}
           />
         </div>
       )}
@@ -550,6 +572,90 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
       {!open && <span className="sr-only">Tap for lineups</span>}
     </article>
   );
+}
+
+// What the share pictures say, which depends on the gameweek (shared/matchstory.ts).
+
+const storyNames = ({ data }: Ctx): StoryNames => ({
+  manager: (entry) => data.labels.get(entry) ?? "Someone",
+  player: (element) => data.players.get(element)?.name ?? "Someone",
+});
+
+const kickoffLine = (ctx: Ctx) => {
+  const first = firstKickoff(ctx.gw);
+  return first ? `First kick-off ${formatKickoff(first)}` : undefined;
+};
+
+function predictionFacts(m: LiveMatch, p: Prediction, ctx: Ctx): Fact[] {
+  const at = (xi: PredictedPlayer[], pos: Position) => xi.filter((x) => ctx.data.players.get(x.element)?.position === pos).reduce((n, x) => n + x.points, 0);
+  const positions = Object.fromEntries(POSITIONS.map((pos) => [pos, [at(p.homeXi, pos), at(p.awayXi, pos)]])) as Record<Position, [number, number]>;
+  return beforeFacts({ league: ctx.data.league, event: ctx.gw.event, home: m.homeEntry, away: m.awayEntry, positions }, storyNames(ctx));
+}
+
+function playedFacts(home: LiveSquad, away: LiveSquad, decided: boolean, ctx: Ctx): Fact[] {
+  if (!decided) return duringFacts(home, away, ctx.gw, expectedFor(ctx), (iso) => formatKickoff(iso, true), storyNames(ctx));
+  return afterFacts(
+    { league: ctx.data.league, event: ctx.gw.event, home, away, rules: ctx.data.rules, table: ctx.table, xp: expectedAtDeadline(ctx), before: deadlineChance(home, away, ctx) },
+    storyNames(ctx),
+  );
+}
+
+/** Each side's chance at the deadline. Null if the numbers weren't saved. */
+function deadlineChance(home: LiveSquad, away: LiveSquad, { then, gw }: Ctx): WinChance | null {
+  return then ? chanceBefore(home, away, gw, expectedPerGame(then.data.players, gw, then.forecast, then.outlook)) : null;
+}
+
+/** The whole gameweek as one picture: predictions, live scores or results, whichever it is now. */
+function roundShare(ctx: Ctx, matches: LiveMatch[]) {
+  const n = storyNames(ctx);
+  const { phase, gw, myTeam } = ctx;
+  const upcoming = phase === "upcoming";
+  const facts: Fact[] = [];
+  const rows = matches.flatMap((m): (ScoresBlock["rows"][number] & { gap: number; chanceOf: number; who: string })[] => {
+    const names: [string, string] = [n.manager(m.homeEntry), n.manager(m.awayEntry)];
+    const mine = m.homeEntry === myTeam || m.awayEntry === myTeam;
+    if (upcoming) {
+      const p = predictionFor(m, gw, ctx);
+      if (!p) return [];
+      const c = asPercents(p.chance);
+      const leader = p.winner === null ? null : p.winner === "home" ? 0 : 1;
+      return [{ names, scores: [p.home.toFixed(1), p.away.toFixed(1)], leader, notes: [`${c.home}% to win`, `${c.away}% to win`], chance: c, mine, gap: Math.abs(c.home - c.away), chanceOf: Math.max(c.home, c.away), who: `${names[leader ?? 0]} over ${names[1 - (leader ?? 0)]}` }];
+    }
+    if (!m.home || !m.away) return [];
+    const [h, a] = [m.home.score, m.away.score];
+    const decided = isDecided(m, phase);
+    const c = decided ? undefined : asPercents(winChance(m.home, m.away, gw, expectedFor(ctx)));
+    const left = (s: LiveSquad) => (s.toPlay > 0 ? `${s.toPlay} to play` : "All played");
+    return [{ names, scores: [String(h), String(a)], leader: h === a ? null : h > a ? 0 : 1, notes: phase === "live" ? c ? [`${left(m.home)} · ${c.home}%`, `${left(m.away)} · ${c.away}%`] : [left(m.home), left(m.away)] : undefined, chance: c, mine, gap: Math.abs(h - a), chanceOf: 0, who: "" }];
+  });
+  const byGap = [...rows].sort((x, y) => x.gap - y.gap);
+  if (upcoming && byGap.length > 0) {
+    const close = byGap[0];
+    const sure = [...rows].sort((x, y) => y.chanceOf - x.chanceOf)[0];
+    facts.push({ label: "Closest call", text: `${close.names[0]} v ${close.names[1]}` }, { label: "Safest bet", text: `${sure.who}, ${sure.chanceOf}%` });
+  } else if (rows.length > 0) {
+    const squads = matches.flatMap((m) => [m.home, m.away]).filter((s): s is LiveSquad => s !== null).sort((x, y) => y.score - x.score);
+    const star = topPerformers(matches, 1).best[0];
+    if (squads[0]?.score > 0) facts.push({ label: "Top score", text: `${n.manager(squads[0].entryId)}, ${pts(squads[0].score)}` });
+    if (star?.points > 0) facts.push({ label: "Star", text: `${n.player(star.element)} (${n.manager(star.entryId)}), ${pts(star.points)}` });
+    if (phase === "done") {
+      const close = byGap[0];
+      const big = byGap.at(-1)!;
+      const score = (r: typeof close) => (r.gap === 0 ? `${r.names[0]} and ${r.names[1]} drew` : `${r.names[r.leader!]} beat ${r.names[1 - r.leader!]} by ${r.gap}`);
+      facts.push({ label: "Closest", text: score(close) }, { label: "Biggest win", text: score(big) });
+      const upset = matches
+        .flatMap((m) => {
+          if (!m.home || !m.away || m.home.score === m.away.score) return [];
+          const c = deadlineChance(m.home, m.away, ctx);
+          if (!c) return [];
+          const homeWon = m.home.score > m.away.score;
+          return [{ name: n.manager(homeWon ? m.homeEntry : m.awayEntry), over: n.manager(homeWon ? m.awayEntry : m.homeEntry), chance: Math.round((homeWon ? c.home : c.away) * 100) }];
+        })
+        .sort((x, y) => x.chance - y.chance)[0];
+      if (upset && upset.chance < UPSET * 100) facts.push({ label: "Upset", text: `${upset.name} over ${upset.over}, from ${Math.max(1, upset.chance)}%` });
+    }
+  }
+  return roundCard(gw.event, upcoming ? "before" : phase === "live" ? "during" : "after", gwConfirmed(ctx), rows, facts, ctx.data.league.league.name, upcoming ? kickoffLine(ctx) : undefined);
 }
 
 /** What each player usually scores in a game, with FPL's own forecast mixed in when it's for this gameweek. */
@@ -631,8 +737,12 @@ function expectedAtDeadline({ then, gw }: Ctx): ((p: LivePlayer) => number) | nu
 function expectedTotals(m: LiveMatch, ctx: Ctx): { home: number; away: number } | null {
   const xp = expectedAtDeadline(ctx);
   if (!xp || !m.home || !m.away) return null;
-  const sum = (s: LiveSquad) => s.players.filter((p) => p.slot <= ctx.data.rules.play).reduce((n, p) => n + xp(p), 0);
-  return { home: sum(m.home), away: sum(m.away) };
+  return { home: expectedTotal(m.home, xp), away: expectedTotal(m.away, xp) };
+}
+
+/** A live player as the views draw him. */
+function teamPlayer(p: LivePlayer, xp: (p: LivePlayer) => number): TeamPlayer {
+  return { element: p.element, points: xp(p), scored: p.status === "to-play" && p.points === 0 ? null : p.points, state: pitchState(p.status) };
 }
 
 /** A match under way or finished: points against what was expected, in the same three views as a prediction. */
@@ -640,7 +750,7 @@ function PlayedMatch({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ct
   const xp = expectedAtDeadline(ctx)!;
   const side = (s: LiveSquad): PredictedSide => {
     const players = [...s.players].sort((a, b) => a.slot - b.slot);
-    const show = (p: LivePlayer): TeamPlayer => ({ element: p.element, points: xp(p), scored: p.status === "to-play" && p.points === 0 ? null : p.points });
+    const show = (p: LivePlayer) => teamPlayer(p, xp);
     return {
       name: ctx.data.labels.get(s.entryId) ?? "Someone",
       xi: players.filter((p) => p.slot <= ctx.data.rules.play).map(show),
@@ -1005,7 +1115,7 @@ function Shirt({ teamId, gk, ctx }: { teamId: number; gk: boolean; ctx: Ctx }) {
   return (
     <img
       className="lv-shirt"
-      src={`/api/shirt/${club.code}${gk ? "_1" : ""}`}
+      src={shirtUrl(club.code, gk)}
       alt=""
       width={28}
       height={28}
@@ -1118,11 +1228,13 @@ function Performers({ ctx }: { ctx: Ctx }) {
   if (best.length === 0) return null;
   const starsCard = (full: boolean) => {
             const name = (id: number) => ctx.data.labels.get(id) ?? "Someone";
+            const names = shareNames(ctx.data);
             // Full: the top 15 each way rather than 5, side by side on a wide card.
             const lists = full ? topPerformers(ctx.matches, 15) : { best, benched };
+            lists.best = lists.best.filter((r) => r.points > 0);
             const rows = (list: Performer[]) =>
               linesRows(
-                list.map((r) => ({ id: r.entryId, label: `${ctx.data.players.get(r.element)?.name ?? "Someone"} (${name(r.entryId)})`, value: String(r.points) })),
+                list.map((r) => ({ id: r.entryId, label: names.players.get(r.element) ?? "Someone", detail: name(r.entryId), shirt: shirtOf(names, r.element), value: String(r.points) })),
                 ctx.myTeam,
               );
             const live = ctx.phase === "live";
@@ -1130,7 +1242,7 @@ function Performers({ ctx }: { ctx: Ctx }) {
             return sectionCard(ctx.data, {
               title: "Stars and regrets",
               subtitle: `Gameweek ${ctx.gw.event}`,
-              tag: live ? { text: "Live", tone: "live", outline: true } : undefined,
+              tag: live ? { text: "Live", tone: "live" } : undefined,
               wide: full,
               blocks: (full ? (x: ShareBlock[]) => [{ kind: "columns" as const, columns: x.map((b) => [b]) }] : (x: ShareBlock[]) => x)([
                 { kind: "lines", title: "Top scorers", rows: rows(lists.best) },
@@ -1205,7 +1317,7 @@ function TableView({ ctx }: { ctx: Ctx }) {
     sectionCard(data, {
       title: phase === "live" ? "Live table" : `Table after GW${gw.event}`,
       subtitle: phase === "live" ? `If gameweek ${gw.event} ended now` : `Gameweek ${gw.event}`,
-      tag: phase === "live" ? { text: "Live", tone: "live", outline: true } : undefined,
+      tag: phase === "live" ? { text: "Live", tone: "live" } : undefined,
       wide: full,
       blocks: [
         {

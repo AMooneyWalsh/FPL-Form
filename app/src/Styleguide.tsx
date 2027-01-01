@@ -423,6 +423,28 @@ function exampleShareCard(data: LeagueData): ShareCard {
           { value: "42", label: "Bench pts", rank: { text: "Most in league", tone: "bad" } },
         ],
       },
+      {
+        kind: "scoreboard",
+        sides: [
+          { name: a, team: "Team name", record: "1st · 12-1-5", score: "31", note: "3 to play" },
+          { name: b, team: "Team name", record: "6th · 9-0-9", score: "28", note: "5 to play" },
+        ],
+        leader: 0,
+        summary: `${a} leads by 3`,
+        xp: ["44.8", "46.5"],
+        chance: { home: 46, draw: 3, away: 51 },
+      },
+      { kind: "facts", title: "Facts", facts: [{ label: "Next up", text: "Sat 15:00: who's in it" }, { label: "Star so far", text: "A player, 12 pts" }] },
+      {
+        kind: "squads",
+        title: "Squads",
+        sides: [
+          [{ name: "Playing", value: "6", xp: "4.2", state: "playing" }, { name: "Played", value: "9", xp: "3.1", state: "played" }],
+          [{ name: "To play", value: "–", xp: "5.0", state: "waiting" }, { name: "Didn't play", value: "0", xp: "2.2", state: "off" }],
+        ],
+      },
+      { kind: "battle", title: "Battle", decimals: 0, rows: [{ label: "Defence", values: [12, 8], expected: [9, 11] }] },
+      { kind: "scores", rows: [{ names: [a, b], scores: ["52", "32"], leader: 0, mine: true }, { names: [b, a], scores: ["30", "30"], leader: null }] },
       { kind: "form", label: "Last five", results: ["W", "W", "D", "L", "W"] },
       {
         kind: "lines",

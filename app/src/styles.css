@@ -4336,7 +4336,7 @@ main section {
 .pt-line {
   display: flex;
   justify-content: space-evenly;
-  padding: var(--sp-1) 0;
+  padding: 1px 0;
 }
 
 .pt-token {
@@ -4349,6 +4349,7 @@ main section {
   border: 0;
   border-radius: var(--r-md);
   background: none;
+  line-height: 1.25;
 }
 
 .pt-token.on {
@@ -4356,17 +4357,88 @@ main section {
 }
 
 .pt-token .lv-shirt {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
 }
 
-.pt-token strong {
+.pt-token.off .lv-shirt {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.pt-token.off .pt-token-name {
+  opacity: 0.7;
+}
+
+/* His points, then what was expected. */
+.pt-token-nums {
+  display: flex;
+  align-items: center;
+  gap: 3px;
   margin-top: -2px;
-  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The state of a player's gameweek: red while he plays, solid once he has,
+   hollow before, faint if he didn't. Also the swatches in the key. */
+.pt-pts {
+  box-sizing: border-box;
+  min-width: 24px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--ink);
   border-radius: var(--r-sm);
   background: var(--ink);
   font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.pt-pts.playing {
+  border-color: var(--live);
+  background: var(--live);
+}
+
+.pt-pts.waiting {
+  border-color: currentColor;
+  background: none;
+}
+
+.pt-pts.bench {
+  border-color: var(--live);
+}
+
+.pt-pts.off {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--neutral) 50%, transparent);
+}
+
+.pt-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.pt-key .pt-pts {
+  display: inline-block;
+  min-width: 0;
+  width: 14px;
+  height: 10px;
+  padding: 0;
+  vertical-align: -1px;
+}
+
+.pt-key .pt-pts.played {
+  border-color: var(--muted);
+  background: var(--muted);
+}
+
+.pt-key .pt-pts.bench {
+  background: none;
 }
 
 .pt-token > .pt-token-name {
@@ -4399,11 +4471,6 @@ main section {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.pt-token-xp {
-  font-size: var(--fs-xs);
-  line-height: 1.2;
 }
 
 .pt-why .pt-why-scored {

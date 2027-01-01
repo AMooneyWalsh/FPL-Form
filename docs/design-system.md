@@ -78,7 +78,8 @@ Weights: 400 body, 600 names and labels, 700 numbers that matter and headings, 8
 | `ShowFilter` | "Show: Everyone / Me / any manager" for long lists. Shared across pages. |
 | `PlayerName`, `Manager` | Every player and manager name, always a link to their page. Never inside a button. |
 | `Pts` | A points number; `signed` shows +/- in good/bad colours. |
-| `ShareButton` (`ShareButton.tsx`) | The small quiet "Share" pill. Draws a picture of a match, trade or manager and opens a preview with Share and Save image. Give it `full` too and the preview offers "Phone size" or "Full data" (`.chips.share-size`). Never inside a `.fold-btn` or a link. See `docs/share-cards.md`. |
+| `ShareButton` (`ShareButton.tsx`) | The small quiet "Share" pill. Draws a picture of a match, trade or manager and opens a preview with Share and Save image. Give it `full` too and the preview offers "Phone size" or "Full data" (`.chips.share-size`), plus "Pitch" for matches. Never inside a `.fold-btn` or a link. See `docs/share-cards.md`. |
+| `PredictedTeams` pitch boxes (`.pt-pts`) | The box behind a player's points says how he stands: red playing, solid played, hollow to play, red outline on the bench, faded (shirt too) didn't play. Same on share pictures, with a key for the ones on show. |
 | `PageShare` (`ShareButton.tsx`) | The whole-page picture: a `.page-share` row (hint on the left, "Share page" on the right) above the first section, so it never sits on top of a section's own Share. |
 | `OnThisPage` | "On this page" jump chips, built from the page's section `h2`s. Shows itself only with 3 or more sections. Use on long pages. |
 
