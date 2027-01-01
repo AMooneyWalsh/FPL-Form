@@ -46,15 +46,17 @@ describe("before a gameweek", () => {
 describe("during a gameweek", () => {
   it("has nothing left to add once everyone's played, and counts who's next when they haven't", () => {
     const done = duringFacts(m.home!, m.away!, gw, () => 4, (iso) => iso, names);
-    expect(say(done, "On course for")).toBe(`${home} ${m.home!.score}, ${away} ${m.away!.score}`);
+    const course = (f: Fact[]) => f.find((x) => x.label === "On course for")?.values;
+    expect(course(done)).toEqual([String(m.home!.score), String(m.away!.score)]);
     expect(say(done, "Next up")).toBeUndefined();
 
     const first = m.home!.players.find((p) => p.counts)!;
     const fixtures = gw.fixtures.map((f) => (f.teamH === first.teamId || f.teamA === first.teamId ? { ...f, started: false, finished: false, finishedProvisional: false, minutes: 0, kickoff: "2026-09-19T14:00:00Z" } : f));
     const waiting = (s: LiveSquad): LiveSquad => ({ ...s, players: s.players.map((p) => (fixtures.some((f) => !f.started && (f.teamH === p.teamId || f.teamA === p.teamId)) ? { ...p, status: "to-play" } : p)) });
     const facts = duringFacts(waiting(m.home!), waiting(m.away!), { ...gw, fixtures }, () => 4, () => "Sat 15:00", names);
-    expect(say(facts, "Next up")).toMatch(new RegExp(`^Sat 15:00: ${home} has \\d`));
-    expect(say(facts, "On course for")).not.toBe(say(done, "On course for"));
+    expect(say(facts, "Next up")).toMatch(/^Sat 15:00: /);
+    expect(say(facts, "Next up")).toContain(home);
+    expect(course(facts)).not.toEqual(course(done));
   });
 });
 

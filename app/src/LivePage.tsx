@@ -38,7 +38,7 @@ import { PredictedTeams, pitchIsOpen, type PredictedSide, type TeamPlayer } from
 import { rivalryLink } from "./RivalryView";
 import { StandingsTable } from "./StandingsTable";
 import { pts } from "../../shared/words";
-import { atDeadline, expectedPerGame, explainPoints, predictMatch, projectedSquad, type PredictedPlayer, type Prediction } from "../../shared/predict";
+import { atDeadline, expectedPerGame, liveExpected, explainPoints, predictMatch, projectedSquad, type PredictedPlayer, type Prediction } from "../../shared/predict";
 import { scores } from "../../shared/results";
 import { asPercents, winChance, type ExpectedPerGame, type WinChance } from "../../shared/winchance";
 
@@ -67,6 +67,8 @@ interface Ctx {
   matches: LiveMatch[];
   owners: Map<number, Owner>;
   table: StandingRow[];
+  /** The table as it was before this gameweek, for matches still going on. */
+  tableBefore: StandingRow[];
   /** Official team sheets, once out (about an hour before each kick-off). */
   sheets: TeamSheets | null;
   /** FPL's own expected points for this gameweek and the next, if its main site answered. */
@@ -261,6 +263,7 @@ function LiveView({
       clubs,
       matches,
       owners: leagueOwners(matches),
+      tableBefore: computeStandings(data.league, gw.event - 1),
       table: phase === "upcoming" ? computeStandings(data.league) : liveTable(data.league, gw.event, matches),
       sheets,
       forecast,
@@ -489,7 +492,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
   const prediction = useMemo(() => (phase === "upcoming" ? predictionFor(m, ctx.gw, ctx) : null), [m, ctx, phase]);
   const expected = useMemo(() => (phase === "upcoming" ? null : expectedTotals(m, ctx)), [m, ctx, phase]);
   const record = (entry: number) => {
-    const row = ctx.table.find((r) => r.entryId === entry);
+    const row = standing(ctx, entry, decided);
     return row && row.played > 0 ? `${ordinal(row.rank)} · ${row.won}-${row.drawn}-${row.lost}` : undefined;
   };
   const predicted = (view: MatchView) => predictionCard(m, ctx.gw.event, prediction!, shareNames(ctx.data), { view, record, facts: predictionFacts(m, prediction!, ctx), subtitle: kickoffLine(ctx) });
@@ -497,6 +500,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
     matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", shareNames(ctx.data), {
       view,
       record,
+      nextGame: (p) => nextGame(p, ctx),
       xp: expectedAtDeadline(ctx),
       chance: !decided && m.home && m.away ? winChance(m.home, m.away, ctx.gw, expectedFor(ctx)) : null,
       facts: m.home && m.away ? playedFacts(m.home, m.away, decided, ctx) : undefined,
@@ -504,7 +508,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
   return (
     <article className={`card match ${isMine ? "mine-card" : ""}`}>
       <button className="lv-head" data-card={card} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <MatchSide entry={m.homeEntry} squad={m.home} ctx={ctx} />
+        <MatchSide entry={m.homeEntry} squad={m.home} ctx={ctx} decided={decided} />
         <span className="lv-score">
           {phase === "upcoming" ? (
             <span className="muted">v</span>
@@ -531,7 +535,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
             </span>
           )}
         </span>
-        <MatchSide entry={m.awayEntry} squad={m.away} ctx={ctx} right />
+        <MatchSide entry={m.awayEntry} squad={m.away} ctx={ctx} decided={decided} right />
       </button>
       {prediction && (
         <>
@@ -658,9 +662,25 @@ function roundShare(ctx: Ctx, matches: LiveMatch[]) {
   return roundCard(gw.event, upcoming ? "before" : phase === "live" ? "during" : "after", gwConfirmed(ctx), rows, facts, ctx.data.league.league.name, upcoming ? kickoffLine(ctx) : undefined);
 }
 
-/** What each player usually scores in a game, with FPL's own forecast mixed in when it's for this gameweek. */
-function expectedFor({ data, gw, forecast, outlook }: Ctx): ExpectedPerGame {
-  return expectedPerGame(data.players, gw, forecast, outlook);
+/** A manager's row in the table. A match still going on isn't a win or a loss yet, so it's left out until it's decided. */
+function standing(ctx: Ctx, entry: number, decided: boolean): StandingRow | undefined {
+  return (ctx.phase === "upcoming" || decided ? ctx.table : ctx.tableBefore).find((r) => r.entryId === entry);
+}
+
+/** A player's next match still to start, e.g. "Sat 15:00 v CHE". */
+function nextGame(p: LivePlayer, ctx: Ctx): { at: string; text: string } | null {
+  const f = gamesOf(p.teamId, ctx.gw)
+    .filter((x) => !x.started && x.kickoff)
+    .sort((a, b) => a.kickoff!.localeCompare(b.kickoff!))[0];
+  if (!f) return null;
+  const them = ctx.clubs.get(f.teamH === p.teamId ? f.teamA : f.teamH)?.short ?? "?";
+  return { at: f.kickoff!, text: `${formatKickoff(f.kickoff!, true)} v ${them}` };
+}
+
+/** What each player should score in a game. Once the deadline has gone that's fixed, bar anyone ruled out since (see liveExpected). */
+function expectedFor({ data, gw, forecast, outlook, then }: Ctx): ExpectedPerGame {
+  if (!then) return expectedPerGame(data.players, gw, forecast, outlook);
+  return liveExpected(expectedPerGame(then.data.players, gw, then.forecast, then.outlook), data.players);
 }
 
 /**
@@ -837,8 +857,8 @@ function lastFiveAverage(ctx: Ctx, entry: number): number {
   return Math.round(last.reduce((sum, s) => sum + s.score, 0) / last.length);
 }
 
-function MatchSide({ entry, squad, ctx, right }: { entry: number; squad: LiveSquad | null; ctx: Ctx; right?: boolean }) {
-  const row = ctx.table.find((r) => r.entryId === entry);
+function MatchSide({ entry, squad, ctx, decided, right }: { entry: number; squad: LiveSquad | null; ctx: Ctx; decided: boolean; right?: boolean }) {
+  const row = standing(ctx, entry, decided);
   const team = ctx.data.entries.get(entry)?.entry_name;
   return (
     <span className={`lv-side ${right ? "right" : ""}`}>

@@ -61,7 +61,7 @@
 
   /* A match's two sides as bars: left (the viewer's own side) and right */
   --side-home: #37003c;
-  --side-away: #8a3f96;
+  --side-away: #1f7a9e;
   --pitch: #1d6b45;
   --pitch-stripe: #1a6140;
 
@@ -118,8 +118,8 @@
     --warn-text: #f3d998;
     --bad-bg: #3b1718;
     --bad-text: #f6b4b6;
-    --side-home: #8a5596;
-    --side-away: #c88fd3;
+    --side-home: #c88fd3;
+    --side-away: #3f86a8;
     --pitch: #17402c;
     --pitch-stripe: #153a28;
     --series-1: #3987e5;

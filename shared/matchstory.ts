@@ -11,10 +11,11 @@ import type { LeagueDetails, SquadRules } from "./types";
 import { outlook, winChance, type ExpectedPerGame, type WinChance } from "./winchance";
 import { pts } from "./words";
 
-/** "Last met" and "Adam won 37-29 in gameweek 5". */
+/** "Last met" and "Adam won 37-29 in gameweek 5". With `values` instead, a number for each side. */
 export interface Fact {
   label: string;
-  text: string;
+  text?: string;
+  values?: [string, string];
 }
 
 /** How one manager and one player are called. */
@@ -30,6 +31,8 @@ const EDGE = 1;
 export const UPSET = 0.42;
 /** A score worth naming a player for while the gameweek is on. */
 const STAR = 6;
+/** Most players to name in "Next up". */
+const NAMED = 4;
 
 // ---------------------------------------------------------------- before
 
@@ -48,7 +51,7 @@ export function beforeFacts(i: BeforeInput, n: StoryNames): Fact[] {
   const [home, away] = [n.manager(i.home), n.manager(i.away)];
   const [h, a] = [averageOf(i.league, i.home, i.event), averageOf(i.league, i.away, i.event)];
   if (h !== null && a !== null) {
-    facts.push({ label: "Last five", text: h === a ? `Both averaging ${h} points` : h > a ? `${home} averages ${h}, ${away} ${a}` : `${away} averages ${a}, ${home} ${h}` });
+    facts.push({ label: "Last five average", values: [String(h), String(a)] });
   }
   facts.push(lastMeeting(i, n));
   const gaps = POSITIONS.map((pos) => ({ pos, gap: i.positions[pos][0] - i.positions[pos][1] })).sort((x, y) => Math.abs(y.gap) - Math.abs(x.gap));
@@ -91,17 +94,19 @@ function lastMeeting(i: BeforeInput, n: StoryNames): Fact {
 export function duringFacts(home: LiveSquad, away: LiveSquad, gw: LiveGameweek, expected: ExpectedPerGame, when: (iso: string) => string, n: StoryNames): Fact[] {
   const facts: Fact[] = [];
   const finish = (s: LiveSquad) => Math.round(s.score + outlook(s, gw, expected).mean);
-  facts.push({ label: "On course for", text: `${n.manager(home.entryId)} ${finish(home)}, ${n.manager(away.entryId)} ${finish(away)}` });
+  facts.push({ label: "On course for", values: [String(finish(home)), String(finish(away))] });
 
   const waiting = (s: LiveSquad) => s.players.filter((p) => p.counts).flatMap((p) => gamesOf(p.teamId, gw).filter((f) => !f.started && f.kickoff).map((f) => ({ p, at: f.kickoff! })));
   const sides = [home, away].map((s) => ({ s, games: waiting(s) }));
   const next = sides.flatMap((x) => x.games.map((g) => g.at)).sort()[0];
   if (next) {
-    const who = sides.flatMap(({ s, games }) => {
-      const count = new Set(games.filter((g) => g.at === next).map((g) => g.p.element)).size;
-      return count > 0 ? [`${n.manager(s.entryId)} has ${count}`] : [];
-    });
-    facts.push({ label: "Next up", text: `${when(next)}: ${listOf(who)}` });
+    const on = sides
+      .map(({ s, games }) => ({ name: n.manager(s.entryId), players: [...new Set(games.filter((g) => g.at === next).map((g) => g.p.element))] }))
+      .filter((x) => x.players.length > 0);
+    // Names while they fit, otherwise how many each has.
+    const few = on.reduce((t, x) => t + x.players.length, 0) <= NAMED;
+    const who = on.map((x) => (few ? `${listOf(x.players.map(n.player))} (${x.name})` : `${x.name} has ${x.players.length}`));
+    facts.push({ label: "Next up", text: `${when(next)}: ${few ? who.join(", ") : listOf(who)}` });
   }
   const star = starOf([home, away]);
   if (star && star.p.points >= STAR) facts.push({ label: "Star so far", text: `${n.player(star.p.element)} (${n.manager(star.s.entryId)}), ${pts(star.p.points)}` });
@@ -137,6 +142,14 @@ export function afterFacts(i: AfterInput, n: StoryNames): Fact[] {
   const winner = home.score === away.score ? null : home.score > away.score ? home : away;
   const loser = winner === null ? null : winner === home ? away : home;
 
+  if (i.xp) {
+    const xp = i.xp;
+    const over = (s: LiveSquad) => {
+      const d = s.score - s.players.filter((p) => p.slot <= i.rules.play).reduce((t, p) => t + xp(p), 0);
+      return `${d >= 0 ? "+" : ""}${d.toFixed(1)}`;
+    };
+    facts.push({ label: "Against expected", values: [over(home), over(away)] });
+  }
   if (winner && i.before) {
     const chance = winner === home ? i.before.home : i.before.away;
     if (chance < UPSET) facts.push({ label: "Upset", text: `${n.manager(winner.entryId)} had a ${Math.max(1, Math.round(chance * 100))}% chance at the deadline` });
