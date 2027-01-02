@@ -921,67 +921,54 @@ function Dots({ squad }: { squad: LiveSquad }) {
 // ---------------------------------------------------------------- lineups
 
 
-/** Out there now, or on the bench of a match that's on. */
-const onNow = (p: LivePlayer, ctx: Ctx) => p.status === "playing" || (p.status === "on-bench" && nextGame(p, ctx) === null);
-const stillToPlay = (p: LivePlayer, ctx: Ctx) => !onNow(p, ctx) && (p.status === "to-play" || p.status === "on-bench");
+const POSITION_LABELS: [LivePlayer["position"], string][] = [
+  ["GKP", "Keeper"],
+  ["DEF", "Defenders"],
+  ["MID", "Midfielders"],
+  ["FWD", "Forwards"],
+];
 
 /**
- * Both line-ups side by side. While matches are on they're grouped by what
- * matters then, like the share pictures: who's on now, who's still to play,
- * who's done. Otherwise they're in the order the manager picked them. Row n
- * holds each side's nth player, so the two columns stay level.
+ * The two teams side by side, keeper to forwards, then the bench. Always by
+ * position, whatever stage the gameweek is at: it's two teams facing each
+ * other. Who's on, done or still to play is shown on each player instead.
  */
 function Lineups({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ctx: Ctx }) {
-  const bySlot = (s: LiveSquad) => [...s.players].sort((a, b) => a.slot - b.slot);
   const sides = [home, away].map((squad) => {
-    const counting = bySlot(squad).filter((p) => p.counts);
-    return { squad, counting, bench: bySlot(squad).filter((p) => !p.counts) };
+    const players = [...squad.players].sort((a, b) => a.slot - b.slot);
+    return { squad, counting: players.filter((p) => p.counts), bench: players.filter((p) => !p.counts) };
   });
-  const split = ctx.phase === "live" && sides.some((s) => s.counting.some((p) => onNow(p, ctx) || stillToPlay(p, ctx)));
-  const kickoff = (p: LivePlayer) => nextGame(p, ctx)?.at ?? "9";
-  const groups: { title: string; empty: string; pick: (s: (typeof sides)[number]) => LivePlayer[]; side?: (s: LiveSquad) => string }[] = [
-    ...(split
-      ? [
-          { title: "On now", empty: "Nobody on now", pick: (s: (typeof sides)[number]) => s.counting.filter((p) => onNow(p, ctx)) },
-          {
-            title: "Still to play",
-            empty: "Nobody left",
-            pick: (s: (typeof sides)[number]) => s.counting.filter((p) => stillToPlay(p, ctx)).sort((a, b) => kickoff(a).localeCompare(kickoff(b)) || a.slot - b.slot),
-          },
-          { title: "Done", empty: "Nobody yet", pick: (s: (typeof sides)[number]) => s.counting.filter((p) => !onNow(p, ctx) && !stillToPlay(p, ctx)) },
-        ]
-      : [{ title: "Team", empty: "", pick: (s: (typeof sides)[number]) => s.counting }]),
-    { title: "Bench", empty: "", pick: (s) => s.bench, side: (s) => pts(s.benchPoints) },
+  const groups = [
+    ...POSITION_LABELS.map(([position, title]) => ({ title, bench: false, lists: sides.map((s) => s.counting.filter((p) => p.position === position)) })),
+    { title: "Bench", bench: true, lists: sides.map((s) => s.bench) },
   ];
   const key = pitchKey(sides.flatMap((s) => s.squad.players.map((p) => pitchState(p.status))));
   return (
     <>
-      {groups.map(({ title, empty, pick, side }) => {
-        const lists = sides.map(pick);
-        const most = Math.max(...lists.map((l) => l.length));
-        if (most === 0) return null;
-        return (
-          <section key={title} className={`lv-group${title === "Bench" ? " bench" : title === "On now" ? " on-now" : ""}`} aria-label={title}>
-            {lists.map((list, i) => (
-              <h4 key={i} className="lv-group-head">
+      <div className="lv-teams">
+        {groups.map(({ title, bench, lists }) => {
+          const most = Math.max(...lists.map((l) => l.length));
+          if (most === 0) return null;
+          return (
+            <section key={title} className={`lv-group${bench ? " bench" : ""}`} aria-label={title}>
+              <h4 className="lv-group-head">
+                <span>{bench && pts(home.benchPoints)}</span>
                 {title}
-                <span>{side ? side(sides[i].squad) : split ? list.length : ""}</span>
+                <span>{bench && pts(away.benchPoints)}</span>
               </h4>
-            ))}
-            {Array.from({ length: most }, (_, n) =>
-              lists.map((list, i) =>
-                list[n] ? (
-                  <PlayerRow key={`${i}-${list[n].element}`} p={list[n]} squad={sides[i].squad} ctx={ctx} />
-                ) : (
-                  <div key={`${i}-${n}`} className="lv-row empty">
-                    {n === 0 && empty}
-                  </div>
+              {Array.from({ length: most }, (_, n) =>
+                lists.map((list, i) =>
+                  list[n] ? (
+                    <PlayerRow key={`${i}-${list[n].element}`} p={list[n]} squad={sides[i].squad} ctx={ctx} />
+                  ) : (
+                    <div key={`${i}-${n}`} className="lv-row empty" />
+                  ),
                 ),
-              ),
-            )}
-          </section>
-        );
-      })}
+              )}
+            </section>
+          );
+        })}
+      </div>
       <StateKey states={key} />
     </>
   );
