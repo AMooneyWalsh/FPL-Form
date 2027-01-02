@@ -47,6 +47,7 @@
 
   /* The points box of a player who has finished */
   --played: #dcd8e2;
+  --played-pitch: #1c1523;
 
   /* Text on a solid coloured fill */
   --on-color: #ffffff;
@@ -138,6 +139,7 @@
     --series-4: #c98500;
     --net-edge: #c9a3d1;
     --played: #47414f;
+  --played-pitch: #47414f;
     --scrim: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
@@ -4556,9 +4558,9 @@ main section {
   box-sizing: border-box;
   min-width: 24px;
   padding: 0 var(--sp-1);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--played-pitch);
   border-radius: var(--r-sm);
-  background: var(--ink);
+  background: var(--played-pitch);
   font-size: var(--fs-sm);
   line-height: 1.25;
   text-align: center;
@@ -4598,6 +4600,12 @@ main section {
 .pt-key .pt-pts.played {
   border-color: var(--played);
   background: var(--played);
+}
+
+/* Under a pitch: the same box as on it. */
+.pt-key.on-pitch .pt-pts.played {
+  border-color: var(--played-pitch);
+  background: var(--played-pitch);
 }
 
 .pt-pts.row.waiting,

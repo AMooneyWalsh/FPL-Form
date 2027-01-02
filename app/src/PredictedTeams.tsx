@@ -299,16 +299,16 @@ function PitchView({ home, away, s }: { home: PredictedSide; away: PredictedSide
           <span className="pt-side bottom">{away.name}</span>
         </div>
       </div>
-      <StateKey states={key} />
+      <StateKey states={key} pitch />
     </>
   );
 }
 
 /** What each kind of points box means. Only the ones on show, and nothing when there's only one. */
-export function StateKey({ states }: { states: PitchState[] }) {
+export function StateKey({ states, pitch }: { states: PitchState[]; /** Under a pitch, where a finished player's box has its own colour. */ pitch?: boolean }) {
   if (states.length < 2) return null;
   return (
-    <p className="pt-key">
+    <p className={`pt-key${pitch ? " on-pitch" : ""}`}>
       {states.map((state) => (
         <span key={state}>
           <i className={`pt-pts ${state}`} aria-hidden="true" /> {PITCH_LABELS[state]}

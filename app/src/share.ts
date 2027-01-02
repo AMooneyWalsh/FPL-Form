@@ -584,13 +584,13 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
   const xpW = hasXp ? measure(pen, xpStyle)("00.0") + t.size("--sp-2") : 0;
   const value: TextStyle = { size: t.size("--fs-sm"), weight: 800, color: "", align: "center" };
   const boxW = Math.max(24 * SCALE, ...players.map((p) => measure(pen, value)(p.value) + t.size("--sp-3")));
-  const rowH = (players.some((p) => p.note) ? 32 : 27) * SCALE;
+  const rowH = (players.some((p) => p.note) ? 36 : 27) * SCALE;
   const shirtW = 22 * SCALE;
   const small: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
   const one = (p: Pen, c: CardPlayer, left: number, top: number, last: boolean, faint: boolean) => {
     if (!p.draw) return;
     const off = c.state === "off";
-    const alpha = faint || off ? 0.55 : 1;
+    const alpha = faint || off ? 0.7 : 1;
     if (c.shirt) shirtAt(p, c.shirt, left, top + (rowH - shirtW) / 2, shirtW, alpha);
     const nameX = left + shirtW + t.size("--sp-2");
     const name: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text"), alpha };
@@ -851,13 +851,14 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
     ctx.lineWidth = 1.5 * SCALE;
     const middle = y + pitchH / 2;
     const boxW = w * 0.5;
-    const boxH = rowH * 0.9;
+    // In the gap between the keeper's row and the next, so no line runs through a name.
+    const deep = pad + rowH;
     ctx.beginPath();
     ctx.moveTo(x, middle);
     ctx.lineTo(x + w, middle);
     ctx.moveTo(x + w / 2 + 40 * SCALE, middle);
     ctx.arc(x + w / 2, middle, 40 * SCALE, 0, 2 * Math.PI);
-    for (const [goal, line18] of [[y, y + boxH], [y + pitchH, y + pitchH - boxH]]) {
+    for (const [goal, line18] of [[y, y + deep - t.size("--sp-1")], [y + pitchH, y + pitchH - deep]]) {
       ctx.moveTo(x + (w - boxW) / 2, goal);
       ctx.lineTo(x + (w - boxW) / 2, line18);
       ctx.lineTo(x + (w + boxW) / 2, line18);
@@ -881,11 +882,11 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
   const key = pitchKey(all.map((p) => p.state));
   const xp = all.some((p) => p.xp);
   if (key.length === 0 && !xp) return pitchH;
-  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), w, xp ? "Small number: expected points" : undefined);
+  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), w, xp ? "Small number: expected points" : undefined, "pitch-key");
 }
 
 /** Swatches saying what each kind of points box means, centred on `mid`, on a second line if they don't fit `room`. */
-function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: number, extra?: string): number {
+function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: number, extra?: string, on: "key" | "pitch-key" = "key"): number {
   const { t } = pen;
   const text: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
   const swatch = 14 * SCALE;
@@ -908,7 +909,7 @@ function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: num
     const top = y + n * (h + space);
     for (const i of l) {
       const at = i.state ? left + swatch + space : left;
-      if (i.state) points(pen, i.state, left, top + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, "key");
+      if (i.state) points(pen, i.state, left, top + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, on);
       line(pen, i.label, at, top, i.w + SCALE, text);
       left += i.w + gap;
     }
@@ -921,12 +922,12 @@ function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: num
  * hollow before, dashed if he didn't. Solid is dark on the pitch and grey on a
  * card, where dark would shout.
  */
-function points(pen: Pen, state: PitchState, x: number, y: number, w: number, h: number, on: "pitch" | "row" | "key", faint = false) {
+function points(pen: Pen, state: PitchState, x: number, y: number, w: number, h: number, on: "pitch" | "row" | "key" | "pitch-key", faint = false) {
   const { t, ctx } = pen;
   const radius = t.size("--r-sm");
   const outline = t.color(on === "pitch" ? "--on-color" : "--neutral");
-  const solid = t.color(on === "pitch" ? "--ink" : "--played");
-  if (faint) ctx.globalAlpha = 0.5;
+  const solid = t.color(on === "pitch" || on === "pitch-key" ? "--played-pitch" : "--played");
+  if (faint) ctx.globalAlpha = 0.7;
   if (state === "waiting") box(pen, x, y, w, h, { stroke: outline, radius });
   else if (state === "bench") box(pen, x, y, w, h, { fill: t.color(on === "pitch" ? "--on-color" : "--surface"), stroke: t.color("--live"), radius });
   else if (state === "off") {
