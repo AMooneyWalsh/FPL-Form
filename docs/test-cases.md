@@ -629,8 +629,8 @@ Checked before every change goes live. Each line is what should happen.
 - match result card (GW5): adds up each position, and they make the score
 - match result card (GW5): lists both whole squads when full, bench apart, in team order
 - match result card (GW5): puts both XIs on a pitch, keeper first
-- match result card (GW5): changes what it shows while it's live: who's left, then who's done
-- match result card (GW5): names everyone still to play: the next five with kick-off times, then the rest
+- match result card (GW5): shows both teams by position while it's live, and how each player stands
+- match result card (GW5): gives everyone still to play a dash and his kick-off time
 - match result card (GW5): keeps four facts for a phone and all of them when full
 - match result card (GW5): puts expected points next to the real ones, and adds up the XI that was picked
 - match result card (GW5): names the winner in the caption and makes a tidy file name

@@ -7,7 +7,7 @@ import type { LiveMatch, LivePlayer, LiveSquad, PlayerStatus } from "./live";
 import type { TradeSide, TradeVerdict } from "./moves";
 import { POSITIONS, type Position } from "./scoring";
 import type { PredictedPlayer, Prediction } from "./predict";
-import { listOf, type RecapMatch, type RecapWords } from "./recap";
+import { type RecapMatch, type RecapWords } from "./recap";
 import { asPercents, type WinChance } from "./winchance";
 
 // ---------------------------------------------------------------- what a card holds
@@ -133,10 +133,12 @@ export interface CardPlayer {
   value: string;
   /** Expected points, next to the real ones. */
   xp?: string;
-  /** Small, under the name, in place of the points: "Sat 15:00 v CHE". */
+  /** Small, under the name: "Sat 15:00 v CHE". */
   note?: string;
   /** Left out on a prediction: nobody has played. */
   state?: PitchState;
+  /** His position, when a list is laid out by position: a heading goes wherever it changes. */
+  group?: string;
 }
 
 /** The top of every match picture: both sides, the score, and how it stands. */
@@ -163,18 +165,20 @@ export interface ScoreboardSide {
   note?: string;
 }
 
-/** Both sides' players in two columns, with the bench under them on the full picture. */
+/**
+ * Both sides' players in two columns, with the bench under them on the full
+ * picture. Whole teams are laid out by position (`group` on each player), with
+ * each manager's name over his side.
+ */
 export interface SquadsBlock {
   kind: "squads";
   title?: string;
+  /** Over each side, for whole teams. */
+  names?: [string, string];
   sides: [CardPlayer[], CardPlayer[]];
   bench?: [CardPlayer[], CardPlayer[]];
   /** The points are expected ones, as nothing has been played. */
   predicted?: boolean;
-  /** Under each list: everyone there wasn't room for. */
-  more?: [string, string];
-  /** Said for a side with no players. Default "Nobody yet". */
-  empty?: string;
   /** Say what xP stands for. Once a picture is enough. */
   explain?: boolean;
 }
@@ -442,8 +446,8 @@ export interface MatchOptions {
   record?: (entry: number) => string | undefined;
   /** What's worth saying at this point in the gameweek (matchstory.ts), most telling first. */
   facts?: Fact[];
-  /** A player's next match still to start: when (for sorting) and how to say it. */
-  nextGame?: (p: LivePlayer) => { at: string; text: string } | null;
+  /** A player's next match still to start, in words. */
+  nextGame?: (p: LivePlayer) => { text: string } | null;
   /** "First kick-off Sat 3 Jan, 12:30". */
   subtitle?: string;
 }
@@ -453,13 +457,14 @@ interface Entrant {
   position: Position;
   points: number;
   expected?: number;
-  /** His next kick-off, if he has one to come. */
-  at?: string;
   row: CardPlayer;
 }
 
 const KEY_PLAYERS = 5;
 const POSITION_LABELS: Record<Position, string> = { GKP: "Keeper", DEF: "Defence", MID: "Midfield", FWD: "Attack" };
+
+/** The same words as the headings in a lineup on the site. */
+const LINEUP_LABELS: Record<Position, string> = { GKP: "Keeper", DEF: "Defenders", MID: "Midfielders", FWD: "Forwards" };
 
 const sum = (ns: number[]) => ns.reduce((n, x) => n + x, 0);
 
@@ -473,13 +478,12 @@ type Moment = "before" | "during" | "after";
 const STORY_TITLES: Record<Moment, string> = { before: "The match-up", during: "How it stands", after: "How it was won" };
 /** Facts that fit a phone picture. The full one has them all. */
 const PHONE_FACTS = 4;
-/** Players listed with a shirt under "Still to play" on a phone picture. The rest are named below. */
-const NEXT_PLAYERS = 5;
 
 /**
- * What goes under the scoreboard. A pitch is always both XIs. The other two
- * follow the gameweek: before it, the match-up and who to watch; during it,
- * who's on now and who's left; after it, how it was won and who by.
+ * What goes under the scoreboard. A pitch is always both XIs, and so is the full
+ * picture, with the bench. The phone one follows the gameweek: before it, the
+ * match-up and who to watch; during it, both teams by position, like the page;
+ * after it, how it was won and who by.
  */
 function blocksFor(
   view: MatchView,
@@ -497,27 +501,16 @@ function blocksFor(
     return [{ kind: "pitch", names: teams, sides: [lines(sides[0]), lines(sides[1])] }];
   }
   const story = (list: Fact[]): ShareBlock[] => (list.length > 0 ? [{ kind: "facts", title: STORY_TITLES[moment], facts: list }] : []);
-  if (view === "full") return [...story(facts), { kind: "squads", sides: [rows(sides[0]), rows(sides[1])], bench: bench && [rows(bench[0]), rows(bench[1])], predicted }, battle];
+  const team = (list: Entrant[]) => POSITIONS.flatMap((pos) => list.filter((p) => p.position === pos).map((p) => ({ ...p.row, group: LINEUP_LABELS[pos] })));
+  const lineups: ShareBlock = { kind: "squads", names: teams, sides: [team(sides[0]), team(sides[1])], predicted };
+  if (view === "full") return [...story(facts), { ...lineups, bench: bench && [rows(bench[0]), rows(bench[1])] }, battle];
   const top = story(facts.slice(0, PHONE_FACTS));
   const pair = (title: string, pick: (list: Entrant[]) => Entrant[]): ShareBlock[] => {
     const both: [CardPlayer[], CardPlayer[]] = [rows(pick(sides[0])), rows(pick(sides[1]))];
     return both[0].length + both[1].length > 0 ? [{ kind: "squads", title, sides: both, predicted }] : [];
   };
   if (moment !== "during") return [...top, ...pair(predicted ? "Ones to watch" : "Top scorers", (l) => keyPlayers(l, KEY_PLAYERS)), battle];
-  const on = (p: Entrant) => p.row.state === "playing" || (p.row.state === "bench" && !p.at);
-  const left = (p: Entrant) => !on(p) && (p.row.state === "waiting" || p.row.state === "bench");
-  // Next to kick off first, then whoever is expected to do most.
-  const queue = (l: Entrant[]) => l.filter(left).sort((a, b) => (a.at ?? "9").localeCompare(b.at ?? "9") || (b.expected ?? 0) - (a.expected ?? 0));
-  const rest = (l: Entrant[]) => {
-    const names = queue(l).slice(NEXT_PLAYERS).map((p) => p.row.name);
-    return names.length > 0 ? `Then ${listOf(names)}` : "";
-  };
-  return [
-    ...top,
-    ...pair("On now", (l) => keyPlayers(l.filter(on), 11)).map((b) => ({ ...b, empty: "Nobody on right now" })),
-    ...pair("Still to play", (l) => queue(l).slice(0, NEXT_PLAYERS)).map((b) => ({ ...b, more: [rest(sides[0]), rest(sides[1])] as [string, string] })),
-    ...pair("Done", (l) => keyPlayers(l.filter((p) => !on(p) && !left(p)), 4)),
-  ];
+  return [...top, lineups];
 }
 
 const matchBlocks = (...args: Parameters<typeof blocksFor>) => explainOnce(blocksFor(...args));
@@ -540,7 +533,6 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
     const look = names.looks?.get(p.element);
     const game = (p.status === "to-play" || p.status === "on-bench") && p.points === 0 ? o.nextGame?.(p) : null;
     return {
-      at: game?.at,
       position: p.position,
       points: p.points,
       expected,
@@ -549,7 +541,7 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
         shirt: look && { src: look.src, club: look.club },
         value: p.status === "to-play" && p.points === 0 ? "–" : String(p.points),
         xp: expected?.toFixed(1),
-        note: game ? `${p.status === "on-bench" ? "Bench, " : ""}${game.text}` : undefined,
+        note: game?.text,
         state: pitchState(p.status),
       },
     };
