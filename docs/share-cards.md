@@ -20,8 +20,8 @@ The owner: "sharing pre / during / post GW will have different expectations". Al
 | Question it answers | Who should win, and why? | Who's going to win, and who's left? | How was it won? |
 | Scoreboard | Predicted score, chances | Score, players to play, live chances | Score, margin, xP |
 | Facts | Last five average (a number each side), last meeting, biggest edge by position | On course for, next kick-off and who's in it, star so far | Upset, bench that would have won it, star, let-down, table moves |
-| Phone size | Ones to watch, position by position | On now, still to play (next five by kick-off with opponent, the rest named), done | Top scorers, position by position |
-| Full data | Whole XI | Everyone and the bench, all facts | Same |
+| Phone size | Ones to watch, position by position | Both teams by position, like the page, with each player's state, and kick-off times for those still to play | Top scorers, position by position |
+| Full data | Whole XI by position | The phone one plus the bench, all facts and position by position | Same |
 | Pitch | Expected points | Points and state by colour | Same |
 
 Records on a match still going on leave that match out (`standing` in `LivePage.tsx`), on the page too. "On course for" and the win chance use the deadline's expected points, so they agree with the xP beside them (`liveExpected`).

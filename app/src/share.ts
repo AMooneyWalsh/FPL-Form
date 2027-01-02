@@ -576,7 +576,7 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
 function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): number {
   const { t, ctx } = pen;
   const pad = t.size("--sp-4");
-  const gap = t.size("--sp-5");
+  const gap = t.size("--sp-3");
   const colW = (w - 2 * pad - gap) / 2;
   const players = [...b.sides, ...(b.bench ?? [])].flat();
   const hasXp = players.some((p) => p.xp);
@@ -587,8 +587,6 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
   const rowH = (players.some((p) => p.note) ? 32 : 27) * SCALE;
   const shirtW = 22 * SCALE;
   const small: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
-  // Kick-off times go where the points would, so a list of players still to play has no points column.
-  const boxes = players.some((p) => !p.note);
   const one = (p: Pen, c: CardPlayer, left: number, top: number, last: boolean, faint: boolean) => {
     if (!p.draw) return;
     const off = c.state === "off";
@@ -596,7 +594,7 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
     if (c.shirt) shirtAt(p, c.shirt, left, top + (rowH - shirtW) / 2, shirtW, alpha);
     const nameX = left + shirtW + t.size("--sp-2");
     const name: TextStyle = { size: t.size("--fs-sm"), weight: 600, color: t.color("--text"), alpha };
-    const nameW = colW - shirtW - (c.note ? 0 : boxW) - xpW - 2 * t.size("--sp-2");
+    const nameW = colW - shirtW - boxW - xpW - 2 * t.size("--sp-2");
     const nameY = top + (rowH - (name.size + (c.note ? small.size : 0)) * LINE) / 2;
     fitted(p, c.name, nameX, nameY, nameW, name);
     if (c.xp) line(p, c.xp, left + colW, top + (rowH - xpStyle.size * LINE) / 2, xpW, xpStyle);
@@ -604,10 +602,7 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
       ctx.fillStyle = t.color("--line");
       ctx.fillRect(left, top + rowH - SCALE / 2, colW, SCALE / 2);
     }
-    if (c.note) {
-      fitted(p, c.note, nameX, nameY + name.size * LINE, nameW, { ...small, alpha });
-      return;
-    }
+    if (c.note) fitted(p, c.note, nameX, nameY + name.size * LINE, nameW + t.size("--sp-1"), { ...small, alpha });
     const boxX = left + colW - xpW - boxW;
     const boxH = value.size * 1.4;
     points(p, c.state ?? "played", boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
@@ -620,13 +615,14 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
       const head: TextStyle = { size: t.size("--fs-xs"), weight: 700, color: t.color("--muted"), tracking: 0.06 };
       const headH = head.size * LINE;
       [x + pad, x + pad + colW + gap].forEach((left, i) => {
-        if (b.title && i === 0) line(p, b.title.toUpperCase(), left, y + pad + h, colW - xpW - boxW, head);
+        if (b.names) fitted(p, b.names[i], left, y + pad + h - (small.size * LINE) / 6, colW - xpW - boxW - t.size("--sp-2"), { size: t.size("--fs-sm"), weight: 700, color: t.color("--text") });
+        else if (b.title && i === 0) line(p, b.title.toUpperCase(), left, y + pad + h, colW - xpW - boxW, head);
         if (b.sides[i].length === 0) {
-          line(p, b.empty ?? "Nobody yet", left, y + pad + h + headH + t.size("--sp-2"), colW, { size: t.size("--fs-sm"), color: t.color("--muted") });
+          line(p, "Nobody yet", left, y + pad + h + headH + t.size("--sp-2"), colW, { size: t.size("--fs-sm"), color: t.color("--muted") });
           return;
         }
         // Over the columns they label.
-        if (boxes) line(p, b.predicted ? "xP" : "PTS", left + colW - xpW - boxW / 2, y + pad + h, boxW, { ...head, tracking: b.predicted ? 0 : head.tracking, align: "center" });
+        line(p, b.predicted ? "xP" : "PTS", left + colW - xpW - boxW / 2, y + pad + h, boxW, { ...head, tracking: b.predicted ? 0 : head.tracking, align: "center" });
         if (hasXp) line(p, "xP", left + colW, y + pad + h, xpW, { ...head, tracking: 0, align: "right" });
       });
       h += headH + t.size("--sp-1");
@@ -636,17 +632,21 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
       pair.forEach((list, i) => list.forEach((c, j) => one(p, c, x + pad + i * (colW + gap), y + pad + h + j * rowH, j === list.length - 1, faint)));
       h += n * rowH;
     };
-    grid(b.sides, false);
-    if (b.more?.some(Boolean)) {
-      h += t.size("--sp-2");
-      h += Math.max(...b.more.map((text, i) => (text ? para(p, text, x + pad + i * (colW + gap), y + pad + h, colW, small, 4) : 0)));
+    const groups = [...new Set(b.sides.flat().map((c) => c.group))];
+    for (const group of groups) {
+      if (group) {
+        const head: TextStyle = { ...small, weight: 700, tracking: 0.06, align: "center" };
+        h += t.size("--sp-1");
+        h += line(p, group.toUpperCase(), x + w / 2, y + pad + h, w - 2 * pad, head) + t.size("--sp-1") / 2;
+      }
+      grid([b.sides[0].filter((c) => c.group === group), b.sides[1].filter((c) => c.group === group)], false);
     }
     if (b.bench) {
       h += t.size("--sp-2");
       h += heading(p, "Bench", x + pad, y + pad + h, colW) + t.size("--sp-1");
       grid(b.bench, true);
     }
-    const key = pitchKey(players.filter((c) => !c.note).map((c) => c.state));
+    const key = pitchKey(players.map((c) => c.state));
     // Worth explaining only when there's more than one kind.
     const shown = key.length > 1 ? key : [];
     const about = b.explain ? "xP: expected points" : undefined;
