@@ -46,8 +46,8 @@
   --bad-text: #8a1c1f;
 
   /* The points box of a player who has finished */
-  --played: #dcd8e2;
-  --played-pitch: #1c1523;
+  --played: #2c2338;
+  --on-played: #ffffff;
 
   /* Text on a solid coloured fill */
   --on-color: #ffffff;
@@ -138,8 +138,8 @@
     --series-3: #199e70;
     --series-4: #c98500;
     --net-edge: #c9a3d1;
-    --played: #47414f;
-  --played-pitch: #47414f;
+    --played: #efeaf5;
+    --on-played: #1c1523;
     --scrim: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
@@ -1749,7 +1749,7 @@ button.small-link {
 }
 
 .lv-dot.played {
-  background: var(--muted);
+  background: var(--played);
 }
 
 .lv-dot.playing {
@@ -4491,6 +4491,11 @@ main section {
   margin: var(--sp-1);
 }
 
+/* The keeper's own card is open at the bottom: keep his manager's name clear of it. */
+.pt-half:has(> .pt-why + .pt-side) {
+  padding-bottom: var(--sp-6);
+}
+
 .pt-side {
   position: absolute;
   top: var(--sp-2);
@@ -4558,12 +4563,19 @@ main section {
   box-sizing: border-box;
   min-width: 24px;
   padding: 0 var(--sp-1);
-  border: 1px solid var(--played-pitch);
+  border: 1px solid var(--ink);
   border-radius: var(--r-sm);
-  background: var(--played-pitch);
+  background: var(--ink);
+  color: var(--on-color);
   font-size: var(--fs-sm);
   line-height: 1.25;
   text-align: center;
+}
+
+.pt-pts.played {
+  border-color: var(--played);
+  background: var(--played);
+  color: var(--on-played);
 }
 
 .pt-pts.playing {
@@ -4573,19 +4585,21 @@ main section {
 }
 
 .pt-pts.waiting {
-  border-color: currentColor;
+  border-color: color-mix(in srgb, currentColor 60%, transparent);
   background: none;
+  color: inherit;
 }
 
 .pt-pts.bench {
-  border-color: var(--live);
-  background: var(--on-color);
-  color: var(--live);
+  border-color: var(--bad-ink);
+  background: var(--surface);
+  color: var(--bad-ink);
 }
 
 .pt-pts.off {
   border: 1px dashed currentColor;
   background: none;
+  color: inherit;
   opacity: 0.7;
 }
 
@@ -4594,18 +4608,6 @@ main section {
   min-width: 32px;
   font-size: var(--fs-md);
   line-height: 1.5;
-}
-
-.pt-pts.row.played,
-.pt-key .pt-pts.played {
-  border-color: var(--played);
-  background: var(--played);
-}
-
-/* Under a pitch: the same box as on it. */
-.pt-key.on-pitch .pt-pts.played {
-  border-color: var(--played-pitch);
-  background: var(--played-pitch);
 }
 
 .pt-pts.row.waiting,
@@ -4675,6 +4677,12 @@ main section {
   font-size: var(--fs-xs);
   color: var(--muted);
   text-align: center;
+}
+
+.pt-why .lv-breakdown {
+  margin: 0;
+  padding: 0;
+  background: none;
 }
 
 .pt-why .pt-why-scored {

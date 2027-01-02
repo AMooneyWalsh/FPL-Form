@@ -96,7 +96,7 @@ describe("match result card (GW5)", () => {
     expect(card.tag).toEqual({ text: "Live", tone: "live" });
     const [lead, back] = (m.home!.score > m.away!.score ? [m.homeEntry, m.awayEntry] : [m.awayEntry, m.homeEntry]).map((e) => names.managers.get(e));
     expect(board(card.blocks).summary).toBe(m.home!.score > m.away!.score ? `${lead} leads by ${m.home!.score - m.away!.score}` : `${lead} leads, but ${back} is favourite`);
-    expect(board(card.blocks).sides[0].note).toBe("1 playing, 2 to play");
+    expect(board(card.blocks).sides[0].note).toMatch(/^\d\splayed, 1\splaying, 2\sto\splay$/);
     expect(board(card.blocks).chance).toEqual({ home: 60, draw: 10, away: 30 });
     const teams = squadsOf(card.blocks);
     expect(teams).toHaveLength(1);
@@ -113,7 +113,7 @@ describe("match result card (GW5)", () => {
   it("gives everyone still to play a dash and his kick-off time", () => {
     const m = matches[0];
     const wait = (s: LiveSquad): LiveSquad => ({ ...s, toPlay: 11, players: s.players.map((p) => ({ ...p, status: "to-play", points: 0 })) });
-    const card = matchCard({ ...m, home: wait(m.home!), away: wait(m.away!) }, 5, "live", names, { nextGame: () => ({ text: "Sat 15:00 v CHE" }) });
+    const card = matchCard({ ...m, home: wait(m.home!), away: wait(m.away!) }, 5, "live", names, { gameNote: () => "Sat 15:00 v CHE" });
     for (const p of squadsOf(card.blocks)[0].sides.flat()) expect([p.value, p.note]).toEqual(["–", "Sat 15:00 v CHE"]);
   });
 

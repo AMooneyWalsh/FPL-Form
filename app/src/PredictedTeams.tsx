@@ -50,6 +50,8 @@ export interface PredictedSide {
 interface Shared {
   data: LeagueData;
   why: (element: number) => PointsWhy | null;
+  /** His match, and how he got his points. Null until he has started one. */
+  story?: (element: number) => { match: string; points: ReactNode } | null;
   shirt: (p: Player) => ReactNode;
   /** Official team news, once it's out. */
   news: (p: Player) => ReactNode;
@@ -299,16 +301,16 @@ function PitchView({ home, away, s }: { home: PredictedSide; away: PredictedSide
           <span className="pt-side bottom">{away.name}</span>
         </div>
       </div>
-      <StateKey states={key} pitch />
+      <StateKey states={key} />
     </>
   );
 }
 
 /** What each kind of points box means. Only the ones on show, and nothing when there's only one. */
-export function StateKey({ states, pitch }: { states: PitchState[]; /** Under a pitch, where a finished player's box has its own colour. */ pitch?: boolean }) {
+export function StateKey({ states }: { states: PitchState[] }) {
   if (states.length < 2) return null;
   return (
-    <p className={`pt-key${pitch ? " on-pitch" : ""}`}>
+    <p className="pt-key">
       {states.map((state) => (
         <span key={state}>
           <i className={`pt-pts ${state}`} aria-hidden="true" /> {PITCH_LABELS[state]}
@@ -320,8 +322,30 @@ export function StateKey({ states, pitch }: { states: PitchState[]; /** Under a 
 
 const HOW_HARD = ["", "very easy", "easy", "average", "hard", "very hard"];
 
-/** Where a player's number comes from, as a sum that adds up. */
-function Why({ p: { element, scored }, s }: { p: TeamPlayer; s: Shared }) {
+/** What a tap on a player opens: how he got his points once he has started, until then where his expected points come from. */
+function Why({ p, s }: { p: TeamPlayer; s: Shared }) {
+  const story = s.story?.(p.element);
+  const player = s.data.players.get(p.element);
+  if (!story || !player) return <WhyExpected p={p} s={s} />;
+  return (
+    <div className="pt-why">
+      <p className="pt-why-head">
+        <PlayerName id={p.element} data={s.data} />
+        <span className="muted">{story.match}</span>
+      </p>
+      {story.points}
+      <p className="pt-why-scored muted">
+        Expected at the deadline <span>{p.points.toFixed(1)}</span>
+      </p>
+      <a className="link pt-why-link" href={`#/player/${p.element}`}>
+        {player.name}'s page ›
+      </a>
+    </div>
+  );
+}
+
+/** Where a player's expected points come from, as a sum that adds up. */
+function WhyExpected({ p: { element, scored }, s }: { p: TeamPlayer; s: Shared }) {
   const why = s.why(element);
   const p = s.data.players.get(element);
   if (!why || !p) return null;
@@ -369,11 +393,6 @@ function Why({ p: { element, scored }, s }: { p: TeamPlayer; s: Shared }) {
             </>
           )}
         </ul>
-      )}
-      {typeof scored === "number" && (
-        <p className="pt-why-scored">
-          Scored <strong>{scored}</strong>
-        </p>
       )}
       <a className="link pt-why-link" href={`#/player/${element}`}>
         {p.name}'s page ›

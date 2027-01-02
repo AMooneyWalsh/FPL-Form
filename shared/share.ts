@@ -133,7 +133,7 @@ export interface CardPlayer {
   value: string;
   /** Expected points, next to the real ones. */
   xp?: string;
-  /** Small, under the name: "Sat 15:00 v CHE". */
+  /** Small, under the name: "Sat 15:00 v CHE", "LEE 3-1 EVE FT". */
   note?: string;
   /** Left out on a prediction: nobody has played. */
   state?: PitchState;
@@ -161,7 +161,7 @@ export interface ScoreboardSide {
   /** "1st · 12-1-6". */
   record?: string;
   score: string;
-  /** "9 to play". */
+  /** "2 played, 9 to play". */
   note?: string;
 }
 
@@ -446,8 +446,8 @@ export interface MatchOptions {
   record?: (entry: number) => string | undefined;
   /** What's worth saying at this point in the gameweek (matchstory.ts), most telling first. */
   facts?: Fact[];
-  /** A player's next match still to start, in words. */
-  nextGame?: (p: LivePlayer) => { text: string } | null;
+  /** A player's match in a few characters, for a live picture: when it starts, then its score. */
+  gameNote?: (p: LivePlayer) => string | undefined;
   /** "First kick-off Sat 3 Jan, 12:30". */
   subtitle?: string;
 }
@@ -531,7 +531,6 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
   const entrant = (p: LivePlayer): Entrant => {
     const expected = o.xp?.(p);
     const look = names.looks?.get(p.element);
-    const game = (p.status === "to-play" || p.status === "on-bench") && p.points === 0 ? o.nextGame?.(p) : null;
     return {
       position: p.position,
       points: p.points,
@@ -541,7 +540,7 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
         shirt: look && { src: look.src, club: look.club },
         value: p.status === "to-play" && p.points === 0 ? "–" : String(p.points),
         xp: expected?.toFixed(1),
-        note: game?.text,
+        note: live ? o.gameNote?.(p) : undefined,
         state: pitchState(p.status),
       },
     };
@@ -601,12 +600,13 @@ export function matchCard(m: LiveMatch, event: number, state: MatchState, names:
   };
 }
 
-/** "2 playing, 9 to play". */
+/** "2 played, 9 to play". */
 export function stillGoing(s: LiveSquad): string {
   const playing = s.players.filter((p) => p.counts && p.status === "playing").length;
   const bench = s.players.filter((p) => p.counts && p.status === "on-bench").length;
-  const parts = [playing > 0 && `${playing} playing`, s.toPlay > 0 && `${s.toPlay} to play`].filter(Boolean);
-  if (parts.length > 0) return parts.join(", ");
+  const played = s.players.filter((p) => p.counts && p.status === "played").length;
+  const parts = [played > 0 && `${played}\u00a0played`, playing > 0 && `${playing}\u00a0playing`, s.toPlay > 0 && `${s.toPlay}\u00a0to\u00a0play`].filter(Boolean);
+  if (playing + s.toPlay > 0) return parts.join(", ");
   return bench > 0 ? `${bench} on the bench` : "All played";
 }
 
@@ -822,7 +822,8 @@ export function trimToWidth(text: string, max: number, measure: (s: string) => n
 
 /** The text broken into lines no wider than `max`, at most `maxLines` of them (the last cut short with "…"). */
 export function wrapToWidth(text: string, max: number, measure: (s: string) => number, maxLines = 3): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  // Not at a no-break space: "1 to play" stays in one piece.
+  const words = text.split(/[^\S\u00a0]+/).filter(Boolean);
   const lines: string[] = [];
   let line = "";
   for (const [i, word] of words.entries()) {

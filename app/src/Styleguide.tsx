@@ -67,7 +67,7 @@ const COLOURS: { group: string; tokens: [string, string][] }[] = [
       ["--bad-ink", "The same, for words: minus points, down 2 places"],
       ["--live", "Happening now"],
       ["--played", "A player who has finished"],
-      ["--played-pitch", "The same, on the pitch"],
+      ["--on-played", "His points, on that"],
     ],
   },
   {
