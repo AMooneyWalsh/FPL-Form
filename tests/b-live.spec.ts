@@ -102,14 +102,15 @@ test.describe("Live: who's played, playing and still to play", () => {
       for (const s of new Set(shown)) expect.soft(named, view).toContain(label[s]);
     }
   });
-  test("LIVE-04 Each side's line says how many are playing and still to play, and matches the dots", async ({ site, page }) => {
+  test("LIVE-04 Each side's line says how many have played, are playing and are still to play, and matches the dots", async ({ site, page }) => {
     await site.open("live/matches", { scene: SAT });
     for (const side of await page.locator(".lv-left > span").all()) {
       const words = await side.locator(".lv-summary").innerText();
       const playing = await side.locator(".lv-dot.playing").count();
       const waiting = await side.locator(".lv-dot.waiting").count();
-      expect(Number(/(\d+) playing/.exec(words)?.[1] ?? 0)).toBe(playing);
-      expect(Number(/(\d+) to play/.exec(words)?.[1] ?? 0)).toBe(waiting);
+      if (words !== "All played") expect(Number(/(\d+)\splayed/.exec(words)?.[1] ?? 0)).toBe(await side.locator(".lv-dot.played").count());
+      expect(Number(/(\d+)\splaying/.exec(words)?.[1] ?? 0)).toBe(playing);
+      expect(Number(/(\d+)\sto\splay/.exec(words)?.[1] ?? 0)).toBe(waiting);
     }
   });
   test("LIVE-05 Every score is the sum of the players counting for it", async ({ site, page }) => {
@@ -153,6 +154,23 @@ test.describe("Live: who's played, playing and still to play", () => {
 });
 
 test.describe("Live: getting about", () => {
+  test("LIVE-30 Tapping a player who has started shows how he got his points, and one who hasn't shows his expected points", async ({ site, page }) => {
+    await site.open("live/matches", { scene: SAT });
+    const c = await card(page, 0);
+    await c.getByRole("button", { name: "Pitch", exact: true }).click();
+    for (const [state, started] of [["played", true], ["playing", true], ["waiting", false]] as const) {
+      const token = c.locator(`.pt-token.${state}`).first();
+      const points = await token.locator(".pt-pts").innerText();
+      await token.click();
+      const box = c.locator(".pt-why");
+      if (started) {
+        await expect(box).not.toContainText("season average");
+        await expect(box.locator(".total span").last()).toHaveText(points);
+        await expect(box).toContainText("Expected at the deadline");
+      } else await expect(box).toContainText("season average");
+      await token.click();
+    }
+  });
   test("LIVE-10 The week you're looking at is in the link, so it survives a refresh and can be sent", async ({ site, page }) => {
     await site.open("live/matches");
     await stepBack(page, 3);

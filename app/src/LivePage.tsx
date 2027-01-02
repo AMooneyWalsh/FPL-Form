@@ -517,7 +517,7 @@ function MatchCard({ m, ctx, startOpen }: { m: LiveMatch; ctx: Ctx; startOpen: b
     matchCard(m, ctx.gw.event, final ? "final" : decided ? "done" : "live", names, {
       view,
       record,
-      nextGame: (p) => nextGame(p, ctx),
+      gameNote: (p) => gameNote(p, ctx),
       xp: expectedAtDeadline(ctx),
       chance,
       facts: m.home && m.away ? playedFacts(m.home, m.away, decided, ctx) : undefined,
@@ -705,6 +705,17 @@ function nextGame(p: LivePlayer, ctx: Ctx): { at: string; text: string } | null 
   return { at: f.kickoff!, text: `${formatKickoff(f.kickoff!, true)} v ${them}` };
 }
 
+/** His match in a few characters: "Sat 15:00 v CHE" until it starts, then "LEE 3-1 EVE FT". */
+function gameNote(p: LivePlayer, ctx: Ctx): string | undefined {
+  const started = gamesOf(p.teamId, ctx.gw).some((f) => f.started);
+  const next = nextGame(p, ctx);
+  // Two matches in a week: the next one, unless he's out there now.
+  if (next && (!started || p.status !== "playing")) return next.text;
+  const lines = fixtureLines(p.teamId, ctx);
+  const line = lines.find(([, , live]) => live) ?? lines.at(-1);
+  return started && line ? [line[0], line[1]].filter(Boolean).join(" ") : undefined;
+}
+
 /** What each player should score in a game. Once the deadline has gone that's fixed, bar anyone ruled out since (see liveExpected). */
 function expectedFor({ data, gw, forecast, outlook, then }: Ctx): ExpectedPerGame {
   if (!then) return expectedPerGame(data.players, gw, forecast, outlook);
@@ -806,9 +817,17 @@ function PlayedMatch({ home, away, ctx }: { home: LiveSquad; away: LiveSquad; ct
       bench: players.filter((p) => !p.counts).map(show),
     };
   };
+  const everyone = new Map([...home.players, ...away.players].map((p) => [p.element, p]));
+  const story = (el: number) => {
+    const p = everyone.get(el);
+    if (!p || !gamesOf(p.teamId, ctx.gw).some((f) => f.started)) return null;
+    const match = fixtureLines(p.teamId, ctx).map(([score, when]) => [score, when].filter(Boolean).join(" ")).join(", ");
+    return { match, points: <Breakdown p={p} /> };
+  };
   return (
     <PredictedTeams
       data={ctx.then!.data}
+      story={story}
       home={side(home)}
       away={side(away)}
       note={`Small number: expected points (xP) at the deadline${ctx.then!.rebuilt ? ", worked out afterwards, so it can miss injury news" : ""}.`}

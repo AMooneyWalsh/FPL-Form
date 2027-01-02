@@ -20,7 +20,7 @@ The full test that started this is in `qa-2027-01-01.md`. The standards behind t
 
 | | Cases | Checks run |
 |---|---|---|
-| In a real browser, before every change goes live | 139 | 307 |
+| In a real browser, before every change goes live | 140 | 308 |
 | On the real site, every morning | 5 | 5 |
 | The sums and the server, before every change goes live | 337 | 337 |
 
@@ -86,7 +86,7 @@ Checked in `tests/b-live.spec.ts`
 | LIVE-01 | Lineups are two teams side by side, keeper to forwards then bench, at every stage of a gameweek |  |
 | LIVE-02 | The five states look different from each other without reading a word | light, dark |
 | LIVE-03 | The key under each view names every state that's showing, in the same colour |  |
-| LIVE-04 | Each side's line says how many are playing and still to play, and matches the dots |  |
+| LIVE-04 | Each side's line says how many have played, are playing and are still to play, and matches the dots |  |
 | LIVE-05 | Every score is the sum of the players counting for it |  |
 | LIVE-06 | The side behind is greyed, and the line under the score says who's ahead |  |
 | LIVE-07 | A player whose match is off or who has no match says so once, not "Didn't play" as well |  |
@@ -108,6 +108,7 @@ Checked in `tests/b-live.spec.ts`
 | LIVE-16 | When the gameweek moves on, an open page moves with it |  |
 | LIVE-17 | "Team news is in" only shows while there's still a match to wait for |  |
 | LIVE-18 | Every gameweek of the season so far opens with no junk and nothing off the side | matches, table, bonus, fixtures |
+| LIVE-30 | Tapping a player who has started shows how he got his points, and one who hasn't shows his expected points |  |
 
 ### League pages
 

@@ -541,7 +541,7 @@ function scoreboard(pen: Pen, b: ScoreboardBlock, x: number, y: number, w: numbe
       let h = fitted(p, s.name, at, top, sideW, { size: t.size("--fs-lg"), weight: 700, color: t.color("--text"), align });
       if (s.team) h += fitted(p, s.team, at, top + h, sideW, { ...small, align });
       if (s.record) h += line(p, s.record, at, top + h, sideW, { ...small, align });
-      if (s.note) h += fitted(p, s.note, at, top + h, sideW, { ...small, weight: 700, align });
+      if (s.note) h += para(p, s.note, at, top + h, sideW, { ...small, weight: 700, align });
       return h;
     };
     const sidesH = Math.max(side(b.sides[0], false), side(b.sides[1], true));
@@ -605,9 +605,8 @@ function squads(pen: Pen, b: SquadsBlock, x: number, y: number, w: number): numb
     if (c.note) fitted(p, c.note, nameX, nameY + name.size * LINE, nameW + t.size("--sp-1"), { ...small, alpha });
     const boxX = left + colW - xpW - boxW;
     const boxH = value.size * 1.4;
-    points(p, c.state ?? "played", boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
-    const solid = c.state === "playing";
-    line(p, c.value, boxX + boxW / 2, top + (rowH - value.size * LINE) / 2, boxW, { ...value, color: t.color(solid ? "--on-color" : off || faint ? "--muted" : "--text") });
+    points(p, c.state, boxX, top + (rowH - boxH) / 2, boxW, boxH, "row", faint);
+    line(p, c.value, boxX + boxW / 2, top + (rowH - value.size * LINE) / 2, boxW, { ...value, color: t.color(c.state === "playing" ? "--on-color" : c.state === "played" ? "--on-played" : c.state === "bench" ? "--bad-ink" : off || faint ? "--muted" : "--text") });
   };
   const body = (p: Pen): number => {
     let h = 0;
@@ -882,11 +881,11 @@ function pitch(pen: Pen, b: PitchBlock, x: number, y: number, w: number): number
   const key = pitchKey(all.map((p) => p.state));
   const xp = all.some((p) => p.xp);
   if (key.length === 0 && !xp) return pitchH;
-  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), w, xp ? "Small number: expected points" : undefined, "pitch-key");
+  return pitchH + t.size("--sp-2") + stateKey(pen, key, x + w / 2, y + pitchH + t.size("--sp-2"), w, xp ? "Small number: expected points" : undefined);
 }
 
 /** Swatches saying what each kind of points box means, centred on `mid`, on a second line if they don't fit `room`. */
-function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: number, extra?: string, on: "key" | "pitch-key" = "key"): number {
+function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: number, extra?: string): number {
   const { t } = pen;
   const text: TextStyle = { size: t.size("--fs-xs"), color: t.color("--muted") };
   const swatch = 14 * SCALE;
@@ -909,7 +908,7 @@ function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: num
     const top = y + n * (h + space);
     for (const i of l) {
       const at = i.state ? left + swatch + space : left;
-      if (i.state) points(pen, i.state, left, top + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, on);
+      if (i.state) points(pen, i.state, left, top + (h - 10 * SCALE) / 2, swatch, 10 * SCALE, "row");
       line(pen, i.label, at, top, i.w + SCALE, text);
       left += i.w + gap;
     }
@@ -922,14 +921,15 @@ function stateKey(pen: Pen, key: PitchState[], mid: number, y: number, room: num
  * hollow before, dashed if he didn't. Solid is dark on the pitch and grey on a
  * card, where dark would shout.
  */
-function points(pen: Pen, state: PitchState, x: number, y: number, w: number, h: number, on: "pitch" | "row" | "key" | "pitch-key", faint = false) {
+function points(pen: Pen, state: PitchState | undefined, x: number, y: number, w: number, h: number, on: "pitch" | "row", faint = false) {
   const { t, ctx } = pen;
   const radius = t.size("--r-sm");
   const outline = t.color(on === "pitch" ? "--on-color" : "--neutral");
-  const solid = t.color(on === "pitch" || on === "pitch-key" ? "--played-pitch" : "--played");
+  // No state: a prediction, where nobody has played.
+  const solid = t.color(state ? "--played" : on === "pitch" ? "--ink" : "--line");
   if (faint) ctx.globalAlpha = 0.7;
   if (state === "waiting") box(pen, x, y, w, h, { stroke: outline, radius });
-  else if (state === "bench") box(pen, x, y, w, h, { fill: t.color(on === "pitch" ? "--on-color" : "--surface"), stroke: t.color("--live"), radius });
+  else if (state === "bench") box(pen, x, y, w, h, { fill: t.color("--surface"), stroke: t.color("--bad-ink"), radius });
   else if (state === "off") {
     ctx.setLineDash([3 * SCALE, 2 * SCALE]);
     box(pen, x, y, w, h, { stroke: outline, radius });
@@ -952,9 +952,8 @@ function pitchPlayer(pen: Pen, p: CardPlayer, mid: number, y: number, w: number,
   const left = mid - (boxW + (p.xp ? gap + measure(pen, xp)(p.xp) : 0)) / 2;
   const top = y + size - SCALE;
   const boxH = value.size * 1.35;
-  points(pen, p.state ?? "played", left, top, boxW, boxH, "pitch");
-  // On the bench is a white box, so its number is red.
-  line(pen, p.value, left + boxW / 2, top + (boxH - value.size * LINE) / 2, boxW, p.state === "bench" ? { ...value, color: t.color("--live") } : value);
+  points(pen, p.state, left, top, boxW, boxH, "pitch");
+  line(pen, p.value, left + boxW / 2, top + (boxH - value.size * LINE) / 2, boxW, { ...value, color: p.state === "bench" ? t.color("--bad-ink") : p.state === "played" ? t.color("--on-played") : white });
   if (p.xp) line(pen, p.xp, left + boxW + gap, top + (boxH - xp.size * LINE) / 2, w, xp);
   fitted(pen, p.name, mid, top + boxH, w, { size: t.size("--fs-xs"), weight: 600, color: white, align: "center", alpha: off ? 0.7 : 1 });
 }
