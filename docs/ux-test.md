@@ -45,7 +45,7 @@ From two published design critiques, of [Sofascore (2026)](https://ixd.prattsi.o
 
 | | Found | Fixed by |
 |---|---|---|
-| 1 | Playing, played, to play and didn't play all looked alike in lineups | Grouped under On now, Still to play, Done and Bench, with the same boxes as the share pictures |
+| 1 | Playing, played, to play and didn't play all looked alike in lineups | The same boxes as the share pictures, and a red tint on anyone playing now. (First tried by grouping players by state. That lost the two teams, so they went back to keeper to forwards) |
 | 2 | The site looked plainer than its own share pictures | Same logo, header, coloured line, headings and score style. The side behind goes grey |
 | 3 | Small white-on-red and green-on-white words were too faint | Darker fills, and separate colours for words |
 | 4 | Your match and the page's point were under lines of instructions | Hints cut, and a labelled Lineups button says what tapping does |

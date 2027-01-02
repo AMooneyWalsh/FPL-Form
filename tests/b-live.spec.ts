@@ -15,28 +15,49 @@ const card = async (page: Page, i: number) => {
 };
 
 test.describe("Live: who's played, playing and still to play", () => {
-  test("LIVE-01 Players sit under On now, Still to play, Done and Bench, and nobody is in the wrong one", async ({ site, page }) => {
+  test("LIVE-01 Lineups are two teams side by side, keeper to forwards then bench, at every stage of a gameweek", async ({ site, page }) => {
+    const info = new Map(saved("players").data.players.map((p: { id: number }) => [p.id, p]));
+    const titles: Record<string, string> = { GKP: "Keeper", DEF: "Defenders", MID: "Midfielders", FWD: "Forwards" };
+    for (const name of ["Saturday afternoon", "Deadline gone, nothing kicked off", "All over, not confirmed yet"]) {
+      if (!SCENES[name]) throw new Error(`no scene called ${name}`);
+      await site.open("live/matches", { scene: SCENES[name] });
+      const c = await card(page, 0);
+      await c.getByRole("button", { name: "Lineups", exact: true }).click();
+      const mid = (await c.boundingBox())!;
+      const centre = mid.x + mid.width / 2;
+      const groups = await c.locator(".lv-group").evaluateAll((g) =>
+        g.map((x) => ({
+          title: x.getAttribute("aria-label")!,
+          rows: [...x.querySelectorAll(".lv-row[data-player]")].map((e) => ({ id: Number(e.getAttribute("data-player")), x: e.getBoundingClientRect().x })),
+        })),
+      );
+      expect(groups.map((g) => g.title), name).toEqual(["Keeper", "Defenders", "Midfielders", "Forwards", "Bench"]);
+      const counting = [0, 0];
+      for (const g of groups.slice(0, 4))
+        for (const r of g.rows) {
+          counting[r.x < centre ? 0 : 1]++;
+          expect.soft(titles[(info.get(r.id) as { position: string }).position], `${name}, player ${r.id}`).toBe(g.title);
+        }
+      expect(counting, `${name}: eleven a side`).toEqual([11, 11]);
+    }
+  });
+  test("LIVE-09 Each player in a lineup shows the right state: on now, played or still to play", async ({ site, page }) => {
     await site.open("live/matches", { scene: SAT });
     const live = SAT.answers!.live_19.data;
     const info = new Map(saved("players").data.players.map((p: { id: number }) => [p.id, p]));
     const c = await card(page, 0);
     await c.getByRole("button", { name: "Lineups", exact: true }).click();
-    const groups = await c.locator(".lv-group").evaluateAll((g) =>
-      g.map((x) => ({
-        title: x.querySelector(".lv-group-head")!.firstChild!.textContent!,
-        ids: [...x.querySelectorAll(".lv-row[data-player]")].map((e) => Number(e.getAttribute("data-player"))),
-      })),
-    );
-    expect(groups.map((g) => g.title)).toEqual(["On now", "Still to play", "Done", "Bench"]);
-    for (const g of groups.slice(0, 3)) {
-      expect(g.ids.length).toBeGreaterThan(0);
-      for (const id of g.ids) {
-        const team = (info.get(id) as { teamId: number }).teamId;
-        const f = live.fixtures.find((x: { teamH: number; teamA: number }) => x.teamH === team || x.teamA === team);
-        const really = f.finished || f.finishedProvisional ? "Done" : f.started ? "On now" : "Still to play";
-        expect.soft(g.title, `player ${id}`).toBe(really);
-      }
+    const rows = await c.locator(".lv-row[data-player]").evaluateAll((l) => l.map((e) => ({ id: Number(e.getAttribute("data-player")), cls: [...e.classList] })));
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const team = (info.get(r.id) as { teamId: number }).teamId;
+      const f = live.fixtures.find((x: { teamH: number; teamA: number }) => x.teamH === team || x.teamA === team);
+      if (!f) continue;
+      const allowed = f.finished || f.finishedProvisional ? ["played", "off"] : f.started ? ["playing", "bench"] : ["waiting"];
+      seen.add(allowed[0]);
+      expect.soft(allowed.some((s) => r.cls.includes(s)), `player ${r.id} is ${r.cls.join(" ")}, should be ${allowed.join(" or ")}`).toBe(true);
     }
+    expect([...seen].sort()).toEqual(["played", "playing", "waiting"]);
   });
   for (const scheme of ["light", "dark"] as const)
     test(`LIVE-02 The five states look different from each other without reading a word @ ${scheme}`, async ({ site, page }) => {
@@ -98,7 +119,7 @@ test.describe("Live: who's played, playing and still to play", () => {
       const sums = await c.evaluate((el) => {
         const sum = [0, 0];
         for (const g of el.querySelectorAll(".lv-group"))
-          for (const [k, col] of [...g.children].entries())
+          for (const [k, col] of [...g.querySelectorAll(":scope > .lv-row")].entries())
             if (col.matches(".lv-row:not(.spare)")) sum[k % 2] += Number(col.querySelector(".pt-pts")?.textContent) || 0;
         return sum;
       });

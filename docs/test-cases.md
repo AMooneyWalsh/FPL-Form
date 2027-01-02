@@ -20,7 +20,7 @@ The full test that started this is in `qa-2027-01-01.md`. The standards behind t
 
 | | Cases | Checks run |
 |---|---|---|
-| In a real browser, before every change goes live | 138 | 306 |
+| In a real browser, before every change goes live | 139 | 307 |
 | On the real site, every morning | 5 | 5 |
 | The sums and the server, before every change goes live | 337 | 337 |
 
@@ -83,7 +83,7 @@ Checked in `tests/b-live.spec.ts`
 
 | Case | What should happen | Tried with |
 |---|---|---|
-| LIVE-01 | Players sit under On now, Still to play, Done and Bench, and nobody is in the wrong one |  |
+| LIVE-01 | Lineups are two teams side by side, keeper to forwards then bench, at every stage of a gameweek |  |
 | LIVE-02 | The five states look different from each other without reading a word | light, dark |
 | LIVE-03 | The key under each view names every state that's showing |  |
 | LIVE-04 | Each side's line says how many are playing and still to play, and matches the dots |  |
@@ -91,6 +91,7 @@ Checked in `tests/b-live.spec.ts`
 | LIVE-06 | The side behind is greyed, and the line under the score says who's ahead |  |
 | LIVE-07 | A player whose match is off or who has no match says so once, not "Didn't play" as well |  |
 | LIVE-08 | Expected points say they're from the deadline, so they aren't mistaken for the win chance now |  |
+| LIVE-09 | Each player in a lineup shows the right state: on now, played or still to play |  |
 
 ### Live: getting about
 

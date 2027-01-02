@@ -64,9 +64,11 @@ A picture in the group chat should look like the page it came from, and the othe
 
 - The header is the logo, a small line in capitals, then the title, with the green to purple line under it.
 - A score is 32px and heavy. The side behind goes grey, and a line under it says who's ahead.
-- How a player stands is always the same five boxes (`.pt-pts`): **playing** filled red, **on the bench** white with a red edge, **played** solid, **to play** hollow, **didn't play** dashed. In a lineup they're also grouped under On now, Still to play, Done and Bench. Wherever they appear, `StateKey` sits below.
+- How a player stands is always the same five boxes (`.pt-pts`): **playing** filled red, **on the bench** white with a red edge, **played** solid, **to play** hollow, **didn't play** dashed. In a lineup, anyone on the pitch now also has his row tinted red. Wherever they appear, `StateKey` sits below.
 
 Change one, change the other (`app/src/share.ts`).
+
+**A match is two teams facing each other, by position.** One manager on each side, keeper to forwards, then the bench, at every stage of a gameweek. On 2 January 2027 lineups were regrouped by who was on now, still to play and done. The owner said that lost "a fundamental part of the view". Show how a player stands on the player himself, and never regroup the teams around it.
 
 ## Spacing and corners
 
