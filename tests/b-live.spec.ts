@@ -85,7 +85,7 @@ test.describe("Live: who's played, playing and still to play", () => {
         expect(new Set(looks.values()).size, `${view}: ${JSON.stringify([...looks])}`).toBe(looks.size);
       }
     });
-  test("LIVE-03 The key under each view names every state that's showing", async ({ site, page }) => {
+  test("LIVE-03 The key under each view names every state that's showing, in the same colour", async ({ site, page }) => {
     await site.open("live/matches", { scene: SAT });
     const c = await card(page, 0);
     for (const view of ["Positions", "Lineups", "Pitch"]) {
@@ -95,6 +95,8 @@ test.describe("Live: who's played, playing and still to play", () => {
         all.filter((e) => !e.closest("details:not([open])")).map((e) => ["playing", "played", "waiting", "bench", "off"].find((x) => e.classList.contains(x))!),
       );
       const named = await c.locator(".pt-key").first().innerText();
+      const colours = (sel: string) => c.locator(sel).first().evaluate((e) => getComputedStyle(e).backgroundColor);
+      expect.soft(await colours(".pt-key .pt-pts.played"), `${view}: the key's Played`).toBe(await colours(".pt-pts.played:not(.pt-key .pt-pts)"));
       const label = { playing: "Playing", played: "Played", waiting: "To play", bench: "On the bench", off: "Didn't play" } as Record<string, string>;
       expect(shown.length).toBeGreaterThan(0);
       for (const s of new Set(shown)) expect.soft(named, view).toContain(label[s]);

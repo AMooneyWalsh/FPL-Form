@@ -27,7 +27,7 @@ Also check before merging: `grep -nE "#[0-9a-fA-F]{3,6}\b|rgba\(|font-size: [0-9
 | **Bad** | `--bad` (fills), `--bad-ink` (words), `--bad-bg`, `--bad-text` | Losses, minus points, bottom third, "Out", errors |
 | Warning | `--warn-bg`, `--warn-text` | Doubtful players, "Bench", stale-data notices |
 | **Live** | `--live` | Happening now (same red as bad, by football convention) |
-| Done | `--played` | The points box of a player who has finished |
+| Done | `--played`, `--played-pitch` | The points box of a player who has finished, in a list and on the pitch. A key always uses the same one as the boxes it explains |
 | Logo | `--spark` | The ball in the logo, and the green end of the line under the header |
 | Text on fills | `--on-color` (white), `--ink` (dark) | Text on a solid coloured badge |
 | Football | `--bonus`, `--yellow-card`, `--fdr-1` to `--fdr-5` | Bonus badge, cards, fixture difficulty |
